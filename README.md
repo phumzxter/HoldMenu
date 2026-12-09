@@ -46,6 +46,7 @@ Then try it: in Safari, press and hold still for half a second, slide towards a 
   - Each app gets its own menu, picked by the window under your finger. You can edit every menu (see below).
   - A light trackpad tick plays as the selection moves, and the action's name shows in the centre.
   - The Dock, menu bar and Control Center are left alone, so their own long-press menus still work.
+- **Screenshot of an area, in the shape you want.** Choose **Shot** from the hold menu (or **Take screenshot…** in the ◎ menu). The screen dims and a row of shapes appears: Free, 1:1, 4:3, 3:2, 16:9, 9:16, 4:5. Pick one (or press 1–7), then drag over the area; the selection keeps that shape. On release it's saved to the Desktop as a PNG, copied to the clipboard, and a preview shows in the corner for a few seconds (click it to open). Esc cancels. Your last shape is remembered.
 - **Normal clicks still work.** A press is held back for up to 0.5 s. If you let go or drag before then, the click or drag is replayed to the app unchanged.
 - **Test window.** It shows touch dots, a hold ring, two-finger swipe tab switching, and a log of every touch, click, and gesture. The log is also written to `~/touch-log.txt`.
 
