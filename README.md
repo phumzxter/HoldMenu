@@ -34,7 +34,8 @@ Then try it: in Safari, press and hold still for half a second, slide towards a 
 
 ### Using it
 
-- The ◎ menu bar icon has **Hold menu on** (to turn it on or off), **Edit menus…**, **Open test window**, **Show log**, and **Quit**.
+- The ◎ menu bar icon has **Hold menu on** (to turn it on or off), **Take screenshot…**, **Edit menus…**, **Open test window**, **Show log**, the two permission settings, and **Quit**.
+- The first screenshot asks for **Screen Recording** permission. Turn on HoldMenu under **System Settings → Privacy & Security → Screen Recording**, or screenshots show only the desktop.
 - **Update** to the latest version: `cd ~/Desktop/Projects/HoldMenu && git pull && ./install.sh`
 - **Remove** it: `cd ~/Desktop/Projects/HoldMenu && ./uninstall.sh`. Your menus.json is kept.
 - If the hold menu stops working after an update, macOS may have reset the permission. Open **System Settings → Privacy & Security → Accessibility**, remove HoldMenu with the **–** button, then choose **Hold menu on** in the ◎ menu and allow it again.
@@ -56,12 +57,14 @@ Built-in menus:
 
 | Apps | Actions |
 | --- | --- |
-| Browsers: Safari, Chrome, Arc, Ardia, Firefox, Edge, Brave | New tab, Next tab, Reload, Close tab, Reopen closed tab, Previous tab |
-| Terminals, for Claude Code: Terminal, iTerm2, Ghostty, Warp, kitty | Esc (interrupt), Shift+Tab (switch mode), Return, Ctrl+C, Up (previous prompt), New tab |
-| DaVinci Resolve | Play/Stop, Split clip, Redo, Undo, Selection mode, Blade mode |
-| Editors: VS Code, Cursor, Zed | Command palette, Save, Toggle terminal, Undo, Find, Quick open |
-| Finder | New tab, Next tab, Forward, New folder, Back, Previous tab |
-| Any other app, including the Claude app | Copy, Paste, Find, Undo, Redo, Select all |
+| Browsers: Safari, Chrome, Arc, Ardia, Firefox, Edge, Brave | ↑ New tab, ↗ Forward, → Next tab, ↘ Reopen closed tab, ↓ Close tab, ↙ Screenshot, ← Previous tab, ↖ Back |
+| Terminals, for Claude Code: Terminal, iTerm2, Ghostty, Warp, kitty | Esc (interrupt), Shift+Tab (switch mode), Return, Ctrl+C, Up (previous prompt), New tab, Screenshot |
+| DaVinci Resolve | Play/Stop, Split clip, Redo, Undo, Selection mode, Blade mode, Screenshot |
+| Editors: VS Code, Cursor, Zed | Command palette, Save, Toggle terminal, Undo, Find, Quick open, Screenshot |
+| Finder | New tab, Next tab, Forward, New folder, Back, Previous tab, Screenshot |
+| Any other app, including the Claude app | Copy, Paste, Find, Undo, Redo, Select all, Screenshot |
+
+The browser menu matches the web test: up opens a tab, down closes it, left and right switch tabs, the top corners go back and forward. Reload is still Cmd+R.
 
 To add an app, add an entry keyed by its bundle ID. To find an app's bundle ID, run `osascript -e 'id of app "AppName"'`.
 
@@ -79,6 +82,8 @@ To add an app, add an entry keyed by its bundle ID. To find an app's bundle ID, 
 - **Actions:** 2 to 8 per app, placed clockwise from the top.
 - **Keys:** `a`–`z`, `0`–`9`, `[ ] - = ; ' , . / \ \``, `space`, `return`, `tab`, `escape`, `delete`, `forwarddelete`, the arrow keys, `home`, `end`, `pageup`, `pagedown`, `f1`–`f12`.
 - **Modifiers:** `cmd`, `shift`, `option`, `ctrl`.
+- **Screenshot:** use `"key": "screenshot"` (no modifiers) to put the area screenshot in any app's menu.
+- **Getting new built-in menus:** your menus.json wins over the built-in ones. To pick up new defaults after an update, rename or delete menus.json; it's recreated on your next hold.
 - **Turning it off:** set `"enabled": false` for an app where press-and-hold already means something, such as dragging clips in an editor.
 - **Hold time:** `holdSeconds` at the top of the file sets how long to hold, from 0.2 to 2 seconds.
 
@@ -107,6 +112,7 @@ The installed app asks for Accessibility itself. When running with `swift run`, 
 
 - `Sources/HoldMenu/GlobalHold.swift` contains the event tap that holds back presses, detects a still hold, and shows the floating round menu. It picks the action by slide direction and sends the shortcut to the front app.
 - `Sources/HoldMenu/MenuConfig.swift` contains the per-app menus and reads `menus.json`.
+- `Sources/HoldMenu/Screenshot.swift` contains the area screenshot: the dimmed overlay with shape buttons, the shape-locked drag, and the capture (macOS `screencapture`).
 - `Sources/HoldMenu/main.swift` contains the menu bar icon (installed app) and the test window: touch logging, hold ring, in-window round pop-up, and two-finger swipe to switch tabs.
 - `install.sh` builds a release copy, wraps it in `HoldMenu.app`, signs it on your Mac (no Apple developer account needed), copies it to Applications, and adds a login item (`~/Library/LaunchAgents/com.phumzxter.HoldMenu.plist`). The log goes to `~/Library/Logs/HoldMenu.log`.
 

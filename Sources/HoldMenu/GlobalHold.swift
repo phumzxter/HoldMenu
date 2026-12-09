@@ -187,6 +187,7 @@ final class GlobalHold {
         switch type {
         case .leftMouseDown:
             guard panel == nil else { return nil }
+            if Screenshotter.shared.isActive { return pass }   // dragging out a screenshot area
             // Clicks on this app's own windows are left alone; the test window has its own hold handling.
             if isOverOwnWindow(event.location) { return pass }
             let app = appUnder(event.location)
@@ -374,6 +375,11 @@ final class GlobalHold {
             return
         }
         let action = actions[i]
+        if action.kind == .screenshot {
+            writeLog("[global-hold] Screenshot")
+            Screenshotter.shared.begin(at: toCocoa(downPoint))
+            return
+        }
         let app = targetApp
         // The app under the finger may not be in front (the press never reached it), so bring it forward first.
         if let app = app, !app.isActive {

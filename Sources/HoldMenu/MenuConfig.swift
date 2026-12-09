@@ -15,6 +15,7 @@ import AppKit
 //   }
 // Keys: a-z, 0-9, [ ] - = ; ' , . / \ `, space, return, tab, escape, delete, forwarddelete,
 //       left, right, up, down, home, end, pageup, pagedown, f1-f12.
+// Special: "key": "screenshot" opens HoldMenu's area screenshot (pick 1:1, 16:9 ... and drag).
 // Modifiers: cmd, shift, option (or alt), ctrl (or control). Leave modifiers out for a plain key.
 // 2 to 8 actions per app; they are placed clockwise starting at the top.
 
@@ -38,11 +39,15 @@ struct MenuConfig: Codable {
 
 // A ready-to-send action.
 struct MenuAction {
+    enum Kind { case key, screenshot }
     let label: String
     let name: String
     let keyCode: CGKeyCode
     let flags: CGEventFlags
+    var kind: Kind = .key
 }
+
+let screenshotKey = "screenshot"
 
 // macOS virtual key codes (US layout positions).
 let keyCodeTable: [String: CGKeyCode] = [
@@ -78,14 +83,19 @@ private func act(_ label: String, _ name: String, _ key: String, _ mods: [String
     ActionConfig(label: label, name: name, key: key, modifiers: mods.isEmpty ? nil : mods)
 }
 
-// Order: top, upper right, lower right, bottom, lower left, upper left.
+private let shotAction = act("Shot", "Screenshot", screenshotKey)
+
+// Clockwise from the top. Up: new tab, down: close, left/right: switch tabs,
+// top corners: back/forward, bottom corners: screenshot/reopen.
 private let browserMenu: [ActionConfig] = [
-    act("New", "New tab", "t", ["cmd"]),
+    act("New tab", "New tab", "t", ["cmd"]),
+    act("Forward ›", "Forward", "]", ["cmd"]),
     act("Tab ▶", "Next tab", "]", ["cmd", "shift"]),
-    act("Reload", "Reload", "r", ["cmd"]),
-    act("Close", "Close tab", "w", ["cmd"]),
     act("Reopen", "Reopen closed tab", "t", ["cmd", "shift"]),
+    act("Close", "Close tab", "w", ["cmd"]),
+    shotAction,
     act("◀ Tab", "Previous tab", "[", ["cmd", "shift"]),
+    act("‹ Back", "Back", "[", ["cmd"]),
 ]
 
 private let finderMenu: [ActionConfig] = [
@@ -95,6 +105,7 @@ private let finderMenu: [ActionConfig] = [
     act("Folder +", "New folder", "n", ["cmd", "shift"]),
     act("Back", "Back", "[", ["cmd"]),
     act("◀ Tab", "Previous tab", "[", ["cmd", "shift"]),
+    shotAction,
 ]
 
 // For terminals, which is where Claude Code runs.
@@ -105,6 +116,7 @@ private let terminalMenu: [ActionConfig] = [
     act("Ctrl+C", "Cancel (Ctrl+C)", "c", ["ctrl"]),
     act("↑", "Previous prompt (Up)", "up"),
     act("New tab", "New tab", "t", ["cmd"]),
+    shotAction,
 ]
 
 private let editorMenu: [ActionConfig] = [
@@ -114,6 +126,7 @@ private let editorMenu: [ActionConfig] = [
     act("Undo", "Undo", "z", ["cmd"]),
     act("Find", "Find", "f", ["cmd"]),
     act("Open", "Quick open", "p", ["cmd"]),
+    shotAction,
 ]
 
 private let resolveMenu: [ActionConfig] = [
@@ -123,6 +136,7 @@ private let resolveMenu: [ActionConfig] = [
     act("Undo", "Undo", "z", ["cmd"]),
     act("Select", "Selection mode (A)", "a"),
     act("Blade", "Blade mode (B)", "b"),
+    shotAction,
 ]
 
 private let generalMenu: [ActionConfig] = [
@@ -132,6 +146,7 @@ private let generalMenu: [ActionConfig] = [
     act("Undo", "Undo", "z", ["cmd"]),
     act("Redo", "Redo", "z", ["cmd", "shift"]),
     act("Select all", "Select all", "a", ["cmd"]),
+    shotAction,
 ]
 
 func defaultMenuConfig() -> MenuConfig {
@@ -221,19 +236,26 @@ final class MenuConfigStore {
     // Turns an app's configured actions into ready-to-send ones (2 to 8, unknown keys skipped).
     func actions(for bundleID: String?) -> [MenuAction] {
         let list = appConfig(for: bundleID).actions ?? []
+        var out = Self.resolve(list)
+        if out.count < 2 {
+            writeLog("[config] fewer than 2 usable actions, using the general menu")
+            out = Self.resolve(generalMenu)
+        }
+        return out
+    }
+
+    private static func resolve(_ list: [ActionConfig]) -> [MenuAction] {
         var out: [MenuAction] = []
         for a in list.prefix(8) {
+            if a.key.lowercased() == screenshotKey {
+                out.append(MenuAction(label: a.label, name: a.name, keyCode: 0, flags: [], kind: .screenshot))
+                continue
+            }
             guard let code = keyCodeTable[a.key.lowercased()] else {
                 writeLog("[config] unknown key \"\(a.key)\" in \"\(a.name)\", skipped")
                 continue
             }
             out.append(MenuAction(label: a.label, name: a.name, keyCode: code, flags: eventFlags(a.modifiers)))
-        }
-        if out.count < 2 {
-            writeLog("[config] fewer than 2 usable actions, using the general menu")
-            return generalMenu.compactMap { a in
-                keyCodeTable[a.key].map { MenuAction(label: a.label, name: a.name, keyCode: $0, flags: eventFlags(a.modifiers)) }
-            }
         }
         return out
     }

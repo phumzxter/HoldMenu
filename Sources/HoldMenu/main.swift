@@ -527,10 +527,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         toggle.target = self
         menu.addItem(toggle)
         menu.addItem(.separator())
-        for (title, sel) in [("Edit menus…", #selector(editMenusTapped)),
+        for (title, sel) in [("Take screenshot…", #selector(takeScreenshot)),
+                             ("Edit menus…", #selector(editMenusTapped)),
                              ("Open test window", #selector(openTestWindow)),
                              ("Show log", #selector(showLog)),
-                             ("Accessibility settings…", #selector(openAccessibilitySettings))] {
+                             ("Accessibility settings…", #selector(openAccessibilitySettings)),
+                             ("Screen Recording settings…", #selector(openScreenRecordingSettings))] {
             let mi = NSMenuItem(title: title, action: sel, keyEquivalent: "")
             mi.target = self
             menu.addItem(mi)
@@ -595,6 +597,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc func showLog() {
         NSWorkspace.shared.open(URL(fileURLWithPath: logPath))
+    }
+
+    @objc func takeScreenshot() {
+        // Let the menu close first so it isn't in the picture.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { Screenshotter.shared.begin(at: NSEvent.mouseLocation) }
+    }
+
+    @objc func openScreenRecordingSettings() {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") {
+            NSWorkspace.shared.open(url)
+        }
     }
 
     @objc func openAccessibilitySettings() {
