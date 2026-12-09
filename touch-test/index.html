@@ -59,10 +59,11 @@ h1{font-size:clamp(28px,4vw,44px);line-height:1.05;margin:0 0 6px;font-weight:80
 #shot.has .dim{display:none}
 #sel{position:absolute;display:none;outline:1.5px solid #fff;box-shadow:0 0 0 9999px rgba(0,0,0,.38)}
 #sel .sz{position:absolute;right:0;top:100%;margin-top:6px;background:rgba(0,0,0,.75);color:#fff;font:600 12px 'Overpass Mono',monospace;padding:3px 7px;border-radius:6px;white-space:nowrap}
-.chips{position:absolute;left:50%;top:10px;transform:translateX(-50%);display:flex;gap:6px;padding:7px;border-radius:14px;background:rgba(20,22,26,.92);max-width:calc(100% - 16px);overflow:hidden;z-index:2}
-.chip{flex:none;min-width:46px;height:36px;padding:0 10px;border-radius:9px;background:#3d4247;color:#fff;font:600 13px Overpass,sans-serif;display:grid;place-items:center}
+.stop{position:absolute;left:8px;right:8px;top:10px;display:flex;flex-direction:column;align-items:center;gap:8px;z-index:2;pointer-events:none}
+.chips{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;padding:7px;border-radius:14px;background:rgba(20,22,26,.92);pointer-events:auto}
+.chip{flex:none;min-width:44px;height:40px;padding:0 9px;border-radius:9px;background:#3d4247;color:#fff;font:600 13px Overpass,sans-serif;display:grid;place-items:center}
 .chip.on{background:#0a84ff}.chip.x{background:#6b2a2a}
-.shint{position:absolute;left:0;right:0;top:62px;text-align:center;color:#fff;font-weight:600;font-size:13px;text-shadow:0 1px 3px rgba(0,0,0,.6);pointer-events:none;z-index:2}
+.shint{background:rgba(20,22,26,.85);color:#fff;font-weight:600;font-size:13px;padding:4px 12px;border-radius:999px;text-align:center}
 #flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:8}
 #flash.go{animation:flash .35s ease-out}
 #thumb{position:absolute;right:12px;bottom:12px;z-index:8;max-width:150px;max-height:120px;border:2px solid #fff;border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,.35);display:none;animation:pop .2s ease-out}
@@ -108,7 +109,7 @@ button:focus-visible{outline:3px solid var(--route);outline-offset:2px}
       <div id="menu"><div class="c" id="mc">slide + lift</div></div>
       <div id="toast"></div>
       <div id="shot"><div class="dim"></div><div id="sel"><span class="sz" id="sz"></span></div>
-        <div class="chips" id="chips"></div><div class="shint">Pick a shape, then drag over the area</div></div>
+        <div class="stop"><div class="chips" id="chips"></div><div class="shint">Pick a shape, then drag over the area</div></div></div>
       <div id="flash"></div>
       <img id="thumb" alt="Last screenshot">
     </div>
