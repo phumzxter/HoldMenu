@@ -1,0 +1,240 @@
+import AppKit
+
+// Per-app menus, read from ~/Library/Application Support/HoldMenu/menus.json.
+// The file is created with built-in defaults on first run. Edit it to change any app's menu;
+// changes apply on the next hold (no restart needed).
+//
+// Example entry (key = the app's bundle ID; "default" is used for every app not listed):
+//   "com.apple.Safari": {
+//     "name": "Safari",
+//     "enabled": true,
+//     "actions": [
+//       { "label": "Tab ▶", "name": "Next tab", "key": "]", "modifiers": ["cmd", "shift"] },
+//       ...
+//     ]
+//   }
+// Keys: a-z, 0-9, [ ] - = ; ' , . / \ `, space, return, tab, escape, delete, forwarddelete,
+//       left, right, up, down, home, end, pageup, pagedown, f1-f12.
+// Modifiers: cmd, shift, option (or alt), ctrl (or control). Leave modifiers out for a plain key.
+// 2 to 8 actions per app; they are placed clockwise starting at the top.
+
+struct ActionConfig: Codable {
+    var label: String
+    var name: String
+    var key: String
+    var modifiers: [String]?
+}
+
+struct AppConfig: Codable {
+    var name: String?
+    var enabled: Bool?
+    var actions: [ActionConfig]?
+}
+
+struct MenuConfig: Codable {
+    var holdSeconds: Double?
+    var apps: [String: AppConfig]
+}
+
+// A ready-to-send action.
+struct MenuAction {
+    let label: String
+    let name: String
+    let keyCode: CGKeyCode
+    let flags: CGEventFlags
+}
+
+// macOS virtual key codes (US layout positions).
+let keyCodeTable: [String: CGKeyCode] = [
+    "a": 0, "s": 1, "d": 2, "f": 3, "h": 4, "g": 5, "z": 6, "x": 7, "c": 8, "v": 9,
+    "b": 11, "q": 12, "w": 13, "e": 14, "r": 15, "y": 16, "t": 17,
+    "1": 18, "2": 19, "3": 20, "4": 21, "6": 22, "5": 23, "=": 24, "9": 25, "7": 26,
+    "-": 27, "8": 28, "0": 29, "]": 30, "o": 31, "u": 32, "[": 33, "i": 34, "p": 35,
+    "return": 36, "l": 37, "j": 38, "'": 39, "k": 40, ";": 41, "\\": 42, ",": 43,
+    "/": 44, "n": 45, "m": 46, ".": 47, "tab": 48, "space": 49, "`": 50, "delete": 51,
+    "escape": 53, "f5": 96, "f6": 97, "f7": 98, "f3": 99, "f8": 100, "f9": 101,
+    "f11": 103, "f10": 109, "f12": 111, "home": 115, "pageup": 116, "forwarddelete": 117,
+    "f4": 118, "end": 119, "f2": 120, "pagedown": 121, "f1": 122,
+    "left": 123, "right": 124, "down": 125, "up": 126,
+]
+
+func eventFlags(_ modifiers: [String]?) -> CGEventFlags {
+    var flags: CGEventFlags = []
+    for m in modifiers ?? [] {
+        switch m.lowercased() {
+        case "cmd", "command": flags.insert(.maskCommand)
+        case "shift": flags.insert(.maskShift)
+        case "option", "alt", "opt": flags.insert(.maskAlternate)
+        case "ctrl", "control": flags.insert(.maskControl)
+        default: writeLog("[config] unknown modifier \"\(m)\" ignored")
+        }
+    }
+    return flags
+}
+
+// MARK: - Built-in defaults
+
+private func act(_ label: String, _ name: String, _ key: String, _ mods: [String] = []) -> ActionConfig {
+    ActionConfig(label: label, name: name, key: key, modifiers: mods.isEmpty ? nil : mods)
+}
+
+// Order: top, upper right, lower right, bottom, lower left, upper left.
+private let browserMenu: [ActionConfig] = [
+    act("New", "New tab", "t", ["cmd"]),
+    act("Tab ▶", "Next tab", "]", ["cmd", "shift"]),
+    act("Reload", "Reload", "r", ["cmd"]),
+    act("Close", "Close tab", "w", ["cmd"]),
+    act("Reopen", "Reopen closed tab", "t", ["cmd", "shift"]),
+    act("◀ Tab", "Previous tab", "[", ["cmd", "shift"]),
+]
+
+private let finderMenu: [ActionConfig] = [
+    act("New tab", "New tab", "t", ["cmd"]),
+    act("Tab ▶", "Next tab", "]", ["cmd", "shift"]),
+    act("Forward", "Forward", "]", ["cmd"]),
+    act("Folder +", "New folder", "n", ["cmd", "shift"]),
+    act("Back", "Back", "[", ["cmd"]),
+    act("◀ Tab", "Previous tab", "[", ["cmd", "shift"]),
+]
+
+// For terminals, which is where Claude Code runs.
+private let terminalMenu: [ActionConfig] = [
+    act("Esc", "Interrupt (Esc)", "escape"),
+    act("Mode", "Switch mode (Shift+Tab)", "tab", ["shift"]),
+    act("Enter", "Submit (Return)", "return"),
+    act("Ctrl+C", "Cancel (Ctrl+C)", "c", ["ctrl"]),
+    act("↑", "Previous prompt (Up)", "up"),
+    act("New tab", "New tab", "t", ["cmd"]),
+]
+
+private let editorMenu: [ActionConfig] = [
+    act("Commands", "Command palette", "p", ["cmd", "shift"]),
+    act("Save", "Save", "s", ["cmd"]),
+    act("Terminal", "Toggle terminal", "`", ["ctrl"]),
+    act("Undo", "Undo", "z", ["cmd"]),
+    act("Find", "Find", "f", ["cmd"]),
+    act("Open", "Quick open", "p", ["cmd"]),
+]
+
+private let resolveMenu: [ActionConfig] = [
+    act("Play", "Play / Stop", "space"),
+    act("Split", "Split clip at playhead", "\\", ["cmd"]),
+    act("Redo", "Redo", "z", ["cmd", "shift"]),
+    act("Undo", "Undo", "z", ["cmd"]),
+    act("Select", "Selection mode (A)", "a"),
+    act("Blade", "Blade mode (B)", "b"),
+]
+
+private let generalMenu: [ActionConfig] = [
+    act("Copy", "Copy", "c", ["cmd"]),
+    act("Paste", "Paste", "v", ["cmd"]),
+    act("Find", "Find", "f", ["cmd"]),
+    act("Undo", "Undo", "z", ["cmd"]),
+    act("Redo", "Redo", "z", ["cmd", "shift"]),
+    act("Select all", "Select all", "a", ["cmd"]),
+]
+
+func defaultMenuConfig() -> MenuConfig {
+    var apps: [String: AppConfig] = [
+        "default": AppConfig(name: "Any other app", enabled: true, actions: generalMenu),
+        "com.apple.finder": AppConfig(name: "Finder", enabled: true, actions: finderMenu),
+        "com.blackmagic-design.DaVinciResolve": AppConfig(name: "DaVinci Resolve", enabled: true, actions: resolveMenu),
+        "com.blackmagic-design.DaVinciResolveLite": AppConfig(name: "DaVinci Resolve", enabled: true, actions: resolveMenu),
+    ]
+    let browsers = [
+        "com.apple.Safari": "Safari", "com.google.Chrome": "Chrome", "company.thebrowser.Browser": "Arc",
+        "org.mozilla.firefox": "Firefox", "com.microsoft.edgemac": "Edge", "com.brave.Browser": "Brave",
+        "com.ardia.browser": "Ardia",
+    ]
+    for (id, name) in browsers { apps[id] = AppConfig(name: name, enabled: true, actions: browserMenu) }
+    let terminals = [
+        "com.apple.Terminal": "Terminal", "com.googlecode.iterm2": "iTerm2", "com.mitchellh.ghostty": "Ghostty",
+        "dev.warp.Warp-Stable": "Warp", "net.kovidgoyal.kitty": "kitty",
+    ]
+    for (id, name) in terminals { apps[id] = AppConfig(name: name, enabled: true, actions: terminalMenu) }
+    let editors = [
+        "com.microsoft.VSCode": "VS Code", "com.todesktop.230313mzl4w4u92": "Cursor", "dev.zed.Zed": "Zed",
+    ]
+    for (id, name) in editors { apps[id] = AppConfig(name: name, enabled: true, actions: editorMenu) }
+    return MenuConfig(holdSeconds: 0.5, apps: apps)
+}
+
+// MARK: - Store
+
+final class MenuConfigStore {
+    static let shared = MenuConfigStore()
+
+    let url: URL = {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        return base.appendingPathComponent("HoldMenu/menus.json")
+    }()
+
+    private var cached: MenuConfig?
+    private var cachedDate: Date?
+
+    // Writes the built-in menus to menus.json if the file doesn't exist yet.
+    func ensureFile() {
+        guard !FileManager.default.fileExists(atPath: url.path) else { return }
+        do {
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+            try encoder.encode(defaultMenuConfig()).write(to: url)
+            writeLog("[config] created \(url.path)")
+        } catch {
+            writeLog("[config] could not create menus.json: \(error.localizedDescription)")
+        }
+    }
+
+    // The current config, re-read only when the file has changed.
+    func config() -> MenuConfig {
+        ensureFile()
+        let date = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date
+        if let c = cached, date == cachedDate { return c }
+        var c: MenuConfig
+        do {
+            c = try JSONDecoder().decode(MenuConfig.self, from: Data(contentsOf: url))
+            // Apps added to the built-in list later still get their menu; entries in the file always win.
+            for (id, app) in defaultMenuConfig().apps where c.apps[id] == nil {
+                c.apps[id] = app
+            }
+            writeLog("[config] loaded menus for \(c.apps.count) apps")
+        } catch {
+            writeLog("[config] menus.json has a mistake, using built-in menus until it's fixed: \(error)")
+            c = defaultMenuConfig()
+        }
+        cached = c
+        cachedDate = date
+        return c
+    }
+
+    var holdSeconds: TimeInterval {
+        min(max(config().holdSeconds ?? 0.5, 0.2), 2.0)
+    }
+
+    func appConfig(for bundleID: String?) -> AppConfig {
+        let c = config()
+        if let id = bundleID, let app = c.apps[id] { return app }
+        return c.apps["default"] ?? AppConfig(name: "Any other app", enabled: true, actions: generalMenu)
+    }
+
+    // Turns an app's configured actions into ready-to-send ones (2 to 8, unknown keys skipped).
+    func actions(for bundleID: String?) -> [MenuAction] {
+        let list = appConfig(for: bundleID).actions ?? []
+        var out: [MenuAction] = []
+        for a in list.prefix(8) {
+            guard let code = keyCodeTable[a.key.lowercased()] else {
+                writeLog("[config] unknown key \"\(a.key)\" in \"\(a.name)\", skipped")
+                continue
+            }
+            out.append(MenuAction(label: a.label, name: a.name, keyCode: code, flags: eventFlags(a.modifiers)))
+        }
+        if out.count < 2 {
+            writeLog("[config] fewer than 2 usable actions, using the general menu")
+            return generalMenu.compactMap { a in
+                keyCodeTable[a.key].map { MenuAction(label: a.label, name: a.name, keyCode: $0, flags: eventFlags(a.modifiers)) }
+            }
+        }
+        return out
+    }
+}

@@ -505,10 +505,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         globalBox.autoresizingMask = [.minXMargin, .minYMargin]
         content.addSubview(globalBox)
 
-        let testButton = NSButton(title: "Test: Safari next tab (Cmd+Shift+])", target: self, action: #selector(testButtonTapped))
-        testButton.frame = NSRect(x: 12, y: 470, width: 300, height: 24)
+        let testButton = NSButton(title: "Test next tab", target: self, action: #selector(testButtonTapped))
+        testButton.frame = NSRect(x: 12, y: 470, width: 140, height: 24)
         testButton.autoresizingMask = [.minYMargin]
         content.addSubview(testButton)
+
+        // Opens menus.json, where each app's round menu is set.
+        let editButton = NSButton(title: "Edit menus…", target: self, action: #selector(editMenusTapped))
+        editButton.frame = NSRect(x: 160, y: 470, width: 140, height: 24)
+        editButton.autoresizingMask = [.minYMargin]
+        content.addSubview(editButton)
 
         let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 720, height: 250))
         scroll.autoresizingMask = [.width, .height]
@@ -550,6 +556,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.activate(ignoringOtherApps: true)
 
         writeLog("Started. Log file: \(logPath)")
+        MenuConfigStore.shared.ensureFile()
+        writeLog("Menus: \(MenuConfigStore.shared.url.path)")
 
         // Global monitor: events delivered to OTHER apps (requires no special permission for mouse/gesture events).
         let mask: NSEvent.EventTypeMask = [.directTouch, .leftMouseDown, .leftMouseUp, .leftMouseDragged,
@@ -574,6 +582,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         } else {
             GlobalHold.shared.stop()
         }
+    }
+
+    @objc func editMenusTapped() {
+        MenuConfigStore.shared.ensureFile()
+        let url = MenuConfigStore.shared.url
+        // Open in TextEdit so it opens as text even without a JSON editor installed.
+        if let textEdit = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.TextEdit") {
+            NSWorkspace.shared.open([url], withApplicationAt: textEdit, configuration: NSWorkspace.OpenConfiguration())
+        } else {
+            NSWorkspace.shared.open(url)
+        }
+        writeLog("[ui] opened \(url.path)")
     }
 
     @objc func showPopupTapped() {

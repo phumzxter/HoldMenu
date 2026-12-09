@@ -1,12 +1,13 @@
 import AppKit
 
-// Global mode: press and hold still (0.5 s) anywhere, in any app, and a round menu opens under the pointer.
-// Keep holding, slide towards an action, and release to run it in the app in front.
+// Global mode: press and hold still anywhere, in any app, and a round menu opens under the pointer.
+// Keep holding, slide towards an action, and release to run it in the app under your finger.
+// Each app gets its own menu from menus.json (see MenuConfig.swift).
 //
 // How it works: a system event tap sees every left click before the app does. A press is held back
-// for up to 0.5 s. If it is released or dragged before then, the press is replayed to the app as normal,
-// so ordinary clicks and drags still work. If it stays still, the app never sees it and the menu opens.
-// Needs Accessibility permission for the app that launched it.
+// for up to the hold time. If it is released or dragged before then, the press is replayed to the app
+// as normal, so ordinary clicks and drags still work. If it stays still, the app never sees it and the
+// menu opens. Needs Accessibility permission for the app that launched it.
 
 // Marks events we replay, so our own tap lets them through.
 private let replayMarker: Int64 = 0x5450_4F50
@@ -16,49 +17,14 @@ private func globalTapCallback(proxy: CGEventTapProxy, type: CGEventType,
     GlobalHold.shared.handle(type: type, event: event)
 }
 
-// MARK: - Actions
-
-struct MenuAction {
-    let label: String       // short text on the button
-    let name: String        // longer text shown in the centre and in the log
-    let keyCode: CGKeyCode
-    let shift: Bool
-}
-
-// Key codes: A=0 F=3 Z=6 C=8 V=9 W=13 R=15 T=17 ]=30 [=33
-// Six actions, clockwise from the top: top, upper right, lower right, bottom, lower left, upper left.
-let browserActions: [MenuAction] = [
-    MenuAction(label: "New", name: "New tab", keyCode: 17, shift: false),
-    MenuAction(label: "Tab ▶", name: "Next tab", keyCode: 30, shift: true),
-    MenuAction(label: "Reload", name: "Reload", keyCode: 15, shift: false),
-    MenuAction(label: "Close", name: "Close tab", keyCode: 13, shift: false),
-    MenuAction(label: "Reopen", name: "Reopen closed tab", keyCode: 17, shift: true),
-    MenuAction(label: "◀ Tab", name: "Previous tab", keyCode: 33, shift: true),
+// System UI where a long press already means something (Dock menus, menu bar, Control Center): left alone.
+private let systemUIBundleIDs: Set<String> = [
+    "com.apple.dock", "com.apple.systemuiserver", "com.apple.controlcenter",
+    "com.apple.notificationcenterui", "com.apple.Spotlight", "com.apple.WindowManager",
 ]
 
-let generalActions: [MenuAction] = [
-    MenuAction(label: "Copy", name: "Copy", keyCode: 8, shift: false),
-    MenuAction(label: "Paste", name: "Paste", keyCode: 9, shift: false),
-    MenuAction(label: "Find", name: "Find", keyCode: 3, shift: false),
-    MenuAction(label: "Undo", name: "Undo", keyCode: 6, shift: false),
-    MenuAction(label: "Redo", name: "Redo", keyCode: 6, shift: true),
-    MenuAction(label: "Select all", name: "Select all", keyCode: 0, shift: false),
-]
-
-let browserBundleIDsForMenu: Set<String> = [
-    "com.apple.Safari", "com.google.Chrome", "company.thebrowser.Browser",
-    "org.mozilla.firefox", "com.microsoft.edgemac", "com.brave.Browser",
-]
-
-func actionsForFrontApp() -> [MenuAction] {
-    let id = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? ""
-    return browserBundleIDsForMenu.contains(id) ? browserActions : generalActions
-}
-
-// Sends a Cmd (+ Shift) shortcut to whichever app is in front.
-func postKeyToFrontApp(_ keyCode: CGKeyCode, shift: Bool) {
-    var flags: CGEventFlags = [.maskCommand]
-    if shift { flags.insert(.maskShift) }
+// Sends a key with modifiers to whichever app is in front.
+func postKey(_ keyCode: CGKeyCode, flags: CGEventFlags) {
     guard let down = CGEvent(keyboardEventSource: nil, virtualKey: keyCode, keyDown: true),
           let up = CGEvent(keyboardEventSource: nil, virtualKey: keyCode, keyDown: false) else { return }
     down.flags = flags
@@ -69,13 +35,14 @@ func postKeyToFrontApp(_ keyCode: CGKeyCode, shift: Bool) {
 
 // MARK: - Drawing
 
-// Draws the round menu: dark disc, six round buttons, the selected one in blue, its name in the centre.
+// Draws the round menu: dark disc, round buttons, the selected one in blue, its name in the centre.
 final class RoundMenuDrawView: NSView {
     static let diameter: CGFloat = 250
     static let ringRadius: CGFloat = 84
     static let buttonSize: CGFloat = 68
 
     var actions: [MenuAction] = []
+    var appName = ""
     var highlighted: Int? {
         didSet { if highlighted != oldValue { needsDisplay = true } }
     }
@@ -99,11 +66,12 @@ final class RoundMenuDrawView: NSView {
         disc.lineWidth = 1
         disc.stroke()
 
+        // Fewer buttons get a little more room; eight still fit.
+        let s = actions.count > 6 ? Self.buttonSize - 10 : Self.buttonSize
         let attrs: [NSAttributedString.Key: Any] = [
             .foregroundColor: NSColor.white,
-            .font: NSFont.systemFont(ofSize: 11, weight: .semibold)
+            .font: NSFont.systemFont(ofSize: actions.count > 6 ? 10 : 11, weight: .semibold)
         ]
-        let s = Self.buttonSize
         for (i, action) in actions.enumerated() {
             let c = buttonCenter(i)
             let selected = (i == highlighted)
@@ -116,23 +84,34 @@ final class RoundMenuDrawView: NSView {
             text.draw(at: NSPoint(x: c.x - size.width / 2, y: c.y - size.height / 2), withAttributes: attrs)
         }
 
-        // Centre: the selected action's name, or a hint.
-        let centreText: String
-        let centreColor: NSColor
+        // Centre: the selected action's name, or the app's name and a hint.
+        let main: String
+        let sub: String?
         if let i = highlighted, i < actions.count {
-            centreText = actions[i].name
-            centreColor = .white
+            main = actions[i].name
+            sub = nil
         } else {
-            centreText = "slide + lift"
-            centreColor = NSColor.white.withAlphaComponent(0.6)
+            main = appName
+            sub = "slide + lift"
         }
-        let centreAttrs: [NSAttributedString.Key: Any] = [
-            .foregroundColor: centreColor,
+        let mainAttrs: [NSAttributedString.Key: Any] = [
+            .foregroundColor: NSColor.white,
             .font: NSFont.systemFont(ofSize: 11, weight: .semibold)
         ]
-        let ct = centreText as NSString
-        let cs = ct.size(withAttributes: centreAttrs)
-        ct.draw(at: NSPoint(x: bounds.midX - cs.width / 2, y: bounds.midY - cs.height / 2), withAttributes: centreAttrs)
+        let subAttrs: [NSAttributedString.Key: Any] = [
+            .foregroundColor: NSColor.white.withAlphaComponent(0.55),
+            .font: NSFont.systemFont(ofSize: 10, weight: .regular)
+        ]
+        let m = main as NSString
+        let ms = m.size(withAttributes: mainAttrs)
+        if let sub = sub {
+            let sb = sub as NSString
+            let ss = sb.size(withAttributes: subAttrs)
+            m.draw(at: NSPoint(x: bounds.midX - ms.width / 2, y: bounds.midY + 1), withAttributes: mainAttrs)
+            sb.draw(at: NSPoint(x: bounds.midX - ss.width / 2, y: bounds.midY - ss.height - 1), withAttributes: subAttrs)
+        } else {
+            m.draw(at: NSPoint(x: bounds.midX - ms.width / 2, y: bounds.midY - ms.height / 2), withAttributes: mainAttrs)
+        }
     }
 }
 
@@ -149,8 +128,8 @@ final class GlobalHold {
     private var panel: NSPanel?
     private var drawView: RoundMenuDrawView?
     private var actions: [MenuAction] = []
+    private var targetApp: NSRunningApplication?   // the app under the finger when the press started
 
-    private let holdDuration: TimeInterval = 0.5
     private let moveTolerance: CGFloat = 30   // movement allowed before the menu opens
     private let deadZone: CGFloat = 28        // lift this close to where you pressed = cancel
 
@@ -158,6 +137,7 @@ final class GlobalHold {
 
     func start() -> Bool {
         guard tap == nil else { return true }
+        MenuConfigStore.shared.ensureFile()
         let mask = (CGEventMask(1) << CGEventMask(CGEventType.leftMouseDown.rawValue))
                  | (CGEventMask(1) << CGEventMask(CGEventType.leftMouseUp.rawValue))
                  | (CGEventMask(1) << CGEventMask(CGEventType.leftMouseDragged.rawValue))
@@ -172,7 +152,7 @@ final class GlobalHold {
         CGEvent.tapEnable(tap: t, enable: true)
         tap = t
         source = src
-        writeLog("[global-hold] ON: press and hold the trackpad still for 0.5 s in any app")
+        writeLog("[global-hold] ON: press and hold still in any app. Menus: \(MenuConfigStore.shared.url.path)")
         return true
     }
 
@@ -206,8 +186,14 @@ final class GlobalHold {
 
         switch type {
         case .leftMouseDown:
+            guard panel == nil else { return nil }
             // Clicks on this app's own windows are left alone; the test window has its own hold handling.
-            if panel == nil && isOverOwnWindow(event.location) { return pass }
+            if isOverOwnWindow(event.location) { return pass }
+            let app = appUnder(event.location)
+            let id = app?.bundleIdentifier
+            if let id = id, systemUIBundleIDs.contains(id) { return pass }
+            if MenuConfigStore.shared.appConfig(for: id).enabled == false { return pass }
+            targetApp = app
             pendingDown = event.copy()
             downPoint = event.location
             startTimer()
@@ -257,7 +243,7 @@ final class GlobalHold {
 
     private func startTimer() {
         cancelTimer()
-        let t = Timer(timeInterval: holdDuration, repeats: false) { [weak self] _ in
+        let t = Timer(timeInterval: MenuConfigStore.shared.holdSeconds, repeats: false) { [weak self] _ in
             guard let self = self, self.pendingDown != nil else { return }
             self.pendingDown = nil   // the app never sees this press
             self.openMenu(at: self.downPoint)
@@ -287,8 +273,23 @@ final class GlobalHold {
         return NSApp.window(withWindowNumber: n) != nil
     }
 
+    // The app that owns the window under the pointer (falls back to the app in front).
+    private func appUnder(_ p: CGPoint) -> NSRunningApplication? {
+        let n = NSWindow.windowNumber(at: toCocoa(p), belowWindowWithWindowNumber: 0)
+        if n > 0,
+           let info = CGWindowListCopyWindowInfo([.optionIncludingWindow], CGWindowID(n)) as? [[String: Any]],
+           let pid = info.first?[kCGWindowOwnerPID as String] as? pid_t,
+           let app = NSRunningApplication(processIdentifier: pid) {
+            return app
+        }
+        return NSWorkspace.shared.frontmostApplication
+    }
+
     private func openMenu(at p: CGPoint) {
-        actions = actionsForFrontApp()
+        let id = targetApp?.bundleIdentifier
+        actions = MenuConfigStore.shared.actions(for: id)
+        let appName = MenuConfigStore.shared.appConfig(for: id).name.flatMap { $0 == "Any other app" ? nil : $0 }
+            ?? targetApp?.localizedName ?? ""
         let c = toCocoa(p)
         let d = RoundMenuDrawView.diameter
 
@@ -313,6 +314,7 @@ final class GlobalHold {
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         let view = RoundMenuDrawView(frame: NSRect(origin: .zero, size: frame.size))
         view.actions = actions
+        view.appName = appName
         panel.contentView = view
         panel.alphaValue = 0
         panel.orderFrontRegardless()
@@ -323,7 +325,8 @@ final class GlobalHold {
         self.panel = panel
         drawView = view
         NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now)
-        writeLog("[global-hold] menu opened over \(NSWorkspace.shared.frontmostApplication?.localizedName ?? "?")")
+        writeLog("[global-hold] menu opened over \(targetApp?.localizedName ?? "?") (\(id ?? "no bundle id")): "
+                 + actions.map { $0.name }.joined(separator: ", "))
     }
 
     private func closeMenu() {
@@ -366,13 +369,21 @@ final class GlobalHold {
     }
 
     private func run(_ index: Int?) {
-        let app = NSWorkspace.shared.frontmostApplication?.localizedName ?? "?"
         guard let i = index, i < actions.count else {
             writeLog("[global-hold] lifted near the centre: cancelled")
             return
         }
         let action = actions[i]
-        postKeyToFrontApp(action.keyCode, shift: action.shift)
-        writeLog("[global-hold] \(action.name) -> \(app)")
+        let app = targetApp
+        // The app under the finger may not be in front (the press never reached it), so bring it forward first.
+        if let app = app, !app.isActive {
+            app.activate()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                postKey(action.keyCode, flags: action.flags)
+            }
+        } else {
+            postKey(action.keyCode, flags: action.flags)
+        }
+        writeLog("[global-hold] \(action.name) -> \(app?.localizedName ?? "front app")")
     }
 }
