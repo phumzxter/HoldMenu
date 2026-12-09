@@ -125,14 +125,10 @@ func switchSafariTab(next: Bool) {
     sendBrowserKey(next ? 30 : 33, shift: true, name: next ? "Cmd+Shift+]" : "Cmd+Shift+[")
 }
 
-// A circular view that only takes clicks inside its circle, so clicks outside pass through to the touch box.
-final class RoundMenuView: NSView {
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        let local = convert(point, from: superview)
-        let c = NSPoint(x: bounds.midX, y: bounds.midY)
-        if hypot(local.x - c.x, local.y - c.y) > bounds.width / 2 { return nil }
-        return super.hitTest(point)
-    }
+// The same round menu as Global mode, drawn inside the test box. It takes no clicks itself:
+// the touch box underneath tracks the finger and picks by direction.
+final class InWindowMenuView: RoundMenuDrawView {
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }
 
 final class TouchView: NSView {
@@ -158,9 +154,10 @@ final class TouchView: NSView {
     private var holdStart = Date()
     private var holdValid = false
     private var holdTimer: Timer?
-    private var popupButtons: [NSButton] = []   // buttons in the open pop-up
-    private var highlighted: NSButton?          // button under the finger while the pop-up is open
-    private var popup: NSView?
+    private var popup: InWindowMenuView?
+    private var popupCenter = NSPoint.zero        // selection is by direction from here
+    private var popupActions: [MenuAction] = []
+    private var popupTarget: NSRunningApplication?
     private let holdDuration: TimeInterval = 0.5   // how long to keep still
     private let holdMoveTolerance: CGFloat = 30    // finger may drift this many points and still count
 
@@ -244,9 +241,13 @@ final class TouchView: NSView {
     }
 
     private func moveHold(to point: NSPoint) {
-        // Once the pop-up is open, sliding picks an action instead of cancelling.
-        if popup != nil {
-            updateHighlight(at: point)
+        // Once the menu is open, sliding picks an action instead of cancelling.
+        if let menu = popup {
+            let i = selectionIndex(at: point)
+            if i != menu.highlighted {
+                menu.highlighted = i
+                if i != nil { NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now) }
+            }
             return
         }
         guard holdValid, let origin = holdOrigin else { return }
@@ -257,15 +258,20 @@ final class TouchView: NSView {
         }
     }
 
-    // Lights up the pop-up button under the finger.
-    private func updateHighlight(at point: NSPoint) {
-        guard let disc = popup else { return }
-        let local = disc.convert(point, from: self)
-        let hit = popupButtons.first { $0.frame.contains(local) }
-        if hit === highlighted { return }
-        highlighted?.layer?.backgroundColor = NSColor(calibratedWhite: 0.28, alpha: 1).cgColor
-        hit?.layer?.backgroundColor = NSColor.systemBlue.cgColor
-        highlighted = hit
+    // Same rule as Global mode: the button in the direction you slid; near the centre = nothing.
+    private func selectionIndex(at p: NSPoint) -> Int? {
+        guard !popupActions.isEmpty else { return nil }
+        let dx = p.x - popupCenter.x, dy = p.y - popupCenter.y
+        if hypot(dx, dy) < 28 { return nil }
+        let a = atan2(dy, dx)
+        var best = 0
+        var bestDiff = CGFloat.greatestFiniteMagnitude
+        for i in popupActions.indices {
+            var d = abs(a - RoundMenuDrawView.angle(i, count: popupActions.count)).truncatingRemainder(dividingBy: 2 * .pi)
+            if d > .pi { d = 2 * .pi - d }
+            if d < bestDiff { bestDiff = d; best = i }
+        }
+        return best
     }
 
     private func cancelHold() {
@@ -276,114 +282,84 @@ final class TouchView: NSView {
     }
 
     // Called when the finger or mouse button lifts.
-    private func endHold() {
+    private func endHold(at point: NSPoint?) {
         holdTimer?.invalidate()
         holdTimer = nil
         holdValid = false
         holdOrigin = nil
 
-        // Lifted with the pop-up open: run the button under the finger, or just close if none.
-        if popup != nil {
-            let chosen = highlighted
-            highlighted = nil
-            writeLog("[popup] lifted on \(chosen?.title ?? "nothing")")
-            if let b = chosen {
-                popupButtonTapped(b)
-            } else {
-                dismissPopup()
-            }
+        // Lifted with the menu open: run the action in the direction of the slide, or cancel.
+        if let menu = popup {
+            let i = point.map { selectionIndex(at: $0) } ?? menu.highlighted
+            dismissPopup()
+            runAction(i)
             return
         }
         writeLog("[hold] lifted before the pop-up opened")
     }
 
-    // Closes the round pop-up when the touch lands outside its circle.
+    // Closes the menu when a touch lands outside its circle.
     private func dismissPopupIfTouched(at point: NSPoint?) {
         guard let pop = popup, let p = point else { return }
         let c = NSPoint(x: pop.frame.midX, y: pop.frame.midY)
         if hypot(p.x - c.x, p.y - c.y) > pop.frame.width / 2 { dismissPopup() }
     }
 
-    // Round pop-up: a dark disc with six round buttons in a ring around a centre label.
+    // The same round menu as Global mode, with the browser's actions (Screenshot included).
     private func showPopup(at point: NSPoint) {
         dismissPopup()
-        let diameter: CGFloat = 240
-        let radius = diameter / 2
+        popupTarget = browserTarget()
+        popupActions = MenuConfigStore.shared.actions(for: popupTarget?.bundleIdentifier ?? "com.apple.Safari")
+        let d = RoundMenuDrawView.diameter
         // Keep the whole disc inside the touch box.
-        let x = min(max(point.x - radius, 8), bounds.width - diameter - 8)
-        let y = min(max(point.y - radius, 8), bounds.height - diameter - 8)
-
-        let disc = RoundMenuView(frame: NSRect(x: x, y: y, width: diameter, height: diameter))
-        disc.wantsLayer = true
-        disc.layer?.backgroundColor = NSColor(calibratedWhite: 0.12, alpha: 0.95).cgColor
-        disc.layer?.cornerRadius = radius
-        disc.layer?.masksToBounds = true
-        disc.layer?.borderWidth = 1
-        disc.layer?.borderColor = NSColor.white.withAlphaComponent(0.25).cgColor
-
-        // Centre label.
-        let centre = NSTextField(labelWithString: "Tabs")
-        centre.font = .systemFont(ofSize: 12, weight: .semibold)
-        centre.textColor = .white
-        centre.alignment = .center
-        centre.frame = NSRect(x: radius - 40, y: radius - 9, width: 80, height: 18)
-        disc.addSubview(centre)
-
-        // Six round buttons on a ring around the centre, starting at the top and going clockwise.
-        let buttons: [(String, Int)] = [
-            ("◀ Prev", 0), ("Next ▶", 1), ("Close", 2),
-            ("New", 3), ("Reload", 4), ("✕", 5)
-        ]
-        let ringRadius: CGFloat = 80
-        let size: CGFloat = 66
-        for (i, item) in buttons.enumerated() {
-            let angle = CGFloat.pi / 2 - CGFloat(i) * (2 * CGFloat.pi / CGFloat(buttons.count))
-            let cx = radius + ringRadius * cos(angle)
-            let cy = radius + ringRadius * sin(angle)
-            let b = NSButton(title: item.0, target: self, action: #selector(popupButtonTapped(_:)))
-            b.tag = item.1
-            b.isBordered = false
-            b.wantsLayer = true
-            b.layer?.backgroundColor = NSColor(calibratedWhite: 0.28, alpha: 1).cgColor
-            b.layer?.cornerRadius = size / 2
-            b.attributedTitle = NSAttributedString(string: item.0, attributes: [
-                .foregroundColor: NSColor.white,
-                .font: NSFont.systemFont(ofSize: 11, weight: .medium)
-            ])
-            b.frame = NSRect(x: cx - size / 2, y: cy - size / 2, width: size, height: size)
-            disc.addSubview(b)
-            popupButtons.append(b)
-        }
-
-        addSubview(disc)
-        popup = disc
-        writeLog("[popup] round pop-up shown at \(disc.frame)")
+        let x = min(max(point.x - d / 2, 4), max(4, bounds.width - d - 4))
+        let y = min(max(point.y - d / 2, 4), max(4, bounds.height - d - 4))
+        let menu = InWindowMenuView(frame: NSRect(x: x, y: y, width: d, height: d))
+        menu.actions = popupActions
+        menu.appName = popupTarget?.localizedName ?? "Safari"
+        addSubview(menu)
+        popup = menu
+        popupCenter = point
+        NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now)
+        writeLog("[popup] menu shown for \(menu.appName): " + popupActions.map { $0.name }.joined(separator: ", "))
     }
 
-    // Opens the pop-up in the middle of the box, without a hold (for testing the pop-up itself).
+    // Opens the menu in the middle of the box, without a hold (for testing the menu itself).
     func openPopupForTest() {
         writeLog("[popup] Show pop-up button pressed")
-        showStatus("Pop-up opened by button")
+        showStatus("Click towards an action")
         showPopup(at: NSPoint(x: bounds.midX, y: bounds.midY))
     }
 
     private func dismissPopup() {
         popup?.removeFromSuperview()
         popup = nil
-        popupButtons = []
-        highlighted = nil
     }
 
-    @objc private func popupButtonTapped(_ sender: NSButton) {
-        switch sender.tag {
-        case 0: switchSafariTab(next: false)
-        case 1: switchSafariTab(next: true)
-        case 2: sendBrowserKey(13, name: "Cmd+W (close tab)")
-        case 3: sendBrowserKey(17, name: "Cmd+T (new tab)")
-        case 4: sendBrowserKey(15, name: "Cmd+R (reload)")
-        default: break
+    private func runAction(_ index: Int?) {
+        guard let i = index, i < popupActions.count else {
+            writeLog("[popup] lifted near the centre: cancelled")
+            showStatus("Cancelled")
+            return
         }
-        dismissPopup()
+        let action = popupActions[i]
+        writeLog("[popup] \(action.name)")
+        showStatus(action.name)
+        if action.kind == .screenshot {
+            Screenshotter.shared.begin(at: NSEvent.mouseLocation)
+            return
+        }
+        guard let target = popupTarget ?? browserTarget() else {
+            writeLog("[popup] no browser open: open Safari or Chrome first")
+            showStatus("Open Safari or Chrome first")
+            return
+        }
+        target.activate()
+        // Give the browser a moment to come to the front before the keystroke.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+            postKey(action.keyCode, flags: action.flags)
+            writeLog("[popup] sent \(action.name) to \(target.localizedName ?? "browser")")
+        }
     }
 
     // MARK: Touch input
@@ -411,7 +387,7 @@ final class TouchView: NSView {
 
     override func touchesEnded(with event: NSEvent) {
         writeLog("[view] touchesEnded  " + describeEvent(event))
-        endHold()
+        endHold(at: convert(event.locationInWindow, from: nil))
     }
 
     override func touchesCancelled(with event: NSEvent) {
@@ -430,7 +406,7 @@ final class TouchView: NSView {
 
     override func mouseUp(with event: NSEvent) {
         writeLog("[view] mouseUp  " + describeEvent(event))
-        endHold()
+        endHold(at: convert(event.locationInWindow, from: nil))
     }
 
     override func mouseDragged(with event: NSEvent) {
@@ -499,6 +475,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if isInstalledApp {
             startMenuBarMode()
         } else {
+            // Global mode remembers being on (it's on by default), so a restart doesn't switch it off.
+            let wantGlobal = UserDefaults.standard.object(forKey: "devGlobalOn") as? Bool ?? true
+            if wantGlobal, AXIsProcessTrusted() { _ = GlobalHold.shared.start() }
             buildWindow()
             window.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
@@ -717,6 +696,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if isInstalledApp {
             UserDefaults.standard.set(GlobalHold.shared.isRunning, forKey: "holdMenuOn")
             updateToggle()
+        } else {
+            UserDefaults.standard.set(GlobalHold.shared.isRunning, forKey: "devGlobalOn")
         }
     }
 

@@ -36,7 +36,7 @@ func postKey(_ keyCode: CGKeyCode, flags: CGEventFlags) {
 // MARK: - Drawing
 
 // Draws the round menu: dark disc, round buttons, the selected one in blue, its name in the centre.
-final class RoundMenuDrawView: NSView {
+class RoundMenuDrawView: NSView {
     static let diameter: CGFloat = 250
     static let ringRadius: CGFloat = 84
     static let buttonSize: CGFloat = 68
