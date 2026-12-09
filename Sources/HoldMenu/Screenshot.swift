@@ -208,6 +208,7 @@ final class Screenshotter {
                 DispatchQueue.main.async {
                     guard proc.terminationStatus == 0, let image = NSImage(contentsOf: url) else {
                         writeLog("[shot] capture failed (status \(proc.terminationStatus)). Check Screen Recording permission.")
+                        self.explainPermission()
                         return
                     }
                     NSPasteboard.general.clearContents()
@@ -218,6 +219,21 @@ final class Screenshotter {
                 }
             }
             do { try p.run() } catch { writeLog("[shot] could not run screencapture: \(error.localizedDescription)") }
+        }
+    }
+
+    // Says why the screenshot didn't work, instead of failing silently.
+    private func explainPermission() {
+        let who = isInstalledApp ? "HoldMenu" : "the app you started HoldMenu from (for example Terminal)"
+        let alert = NSAlert()
+        alert.messageText = "Screenshot needs Screen Recording permission"
+        alert.informativeText = "macOS blocked the screenshot. In System Settings → Privacy & Security → Screen Recording, turn on \(who). macOS may ask you to quit and reopen it; then take the screenshot again."
+        alert.addButton(withTitle: "Open Screen Recording Settings")
+        alert.addButton(withTitle: "Not now")
+        NSApp.activate(ignoringOtherApps: true)
+        if alert.runModal() == .alertFirstButtonReturn,
+           let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") {
+            NSWorkspace.shared.open(url)
         }
     }
 
