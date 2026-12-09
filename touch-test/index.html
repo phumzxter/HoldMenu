@@ -52,6 +52,26 @@ h1{font-size:clamp(28px,4vw,44px);line-height:1.05;margin:0 0 6px;font-weight:80
 #menu .c{position:absolute;inset:0;display:grid;place-items:center;color:#fff;font:600 12px Overpass,sans-serif;text-align:center;padding:92px}
 #toast{position:absolute;left:50%;bottom:16px;transform:translate(-50%,20px);background:rgba(20,22,26,.92);color:#fff;padding:8px 16px;border-radius:999px;font-weight:600;font-size:14px;opacity:0;transition:.2s;z-index:6;pointer-events:none;white-space:nowrap}
 #toast.show{opacity:1;transform:translate(-50%,0)}
+/* screenshot mode */
+#shot{position:absolute;inset:0;z-index:7;display:none;cursor:crosshair}
+#shot.on{display:block}
+#shot .dim{position:absolute;inset:0;background:rgba(0,0,0,.38)}
+#shot.has .dim{display:none}
+#sel{position:absolute;display:none;outline:1.5px solid #fff;box-shadow:0 0 0 9999px rgba(0,0,0,.38)}
+#sel .sz{position:absolute;right:0;top:100%;margin-top:6px;background:rgba(0,0,0,.75);color:#fff;font:600 12px 'Overpass Mono',monospace;padding:3px 7px;border-radius:6px;white-space:nowrap}
+.chips{position:absolute;left:50%;top:10px;transform:translateX(-50%);display:flex;gap:6px;padding:7px;border-radius:14px;background:rgba(20,22,26,.92);max-width:calc(100% - 16px);overflow:hidden;z-index:2}
+.chip{flex:none;min-width:46px;height:36px;padding:0 10px;border-radius:9px;background:#3d4247;color:#fff;font:600 13px Overpass,sans-serif;display:grid;place-items:center}
+.chip.on{background:#0a84ff}.chip.x{background:#6b2a2a}
+.shint{position:absolute;left:0;right:0;top:62px;text-align:center;color:#fff;font-weight:600;font-size:13px;text-shadow:0 1px 3px rgba(0,0,0,.6);pointer-events:none;z-index:2}
+#flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:8}
+#flash.go{animation:flash .35s ease-out}
+#thumb{position:absolute;right:12px;bottom:12px;z-index:8;max-width:150px;max-height:120px;border:2px solid #fff;border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,.35);display:none;animation:pop .2s ease-out}
+.shots{display:flex;gap:12px;overflow-x:auto;padding:4px 0 8px}
+.shots figure{flex:none;margin:0;width:180px}
+.shots img{width:100%;height:120px;object-fit:contain;background:light-dark(#eef1f2,#0d1c24);border-radius:8px;border:1px solid var(--line)}
+.shots figcaption{display:flex;justify-content:space-between;gap:6px;font-size:13px;color:var(--muted);margin-top:4px}
+.shots a{color:var(--route);font-weight:600}
+@keyframes flash{from{opacity:.85}to{opacity:0}}
 @keyframes pop{from{transform:scale(.85);opacity:0}to{transform:scale(1);opacity:1}}
 @keyframes fill{from{transform:scale(1.6);opacity:.2}to{transform:scale(1);opacity:.95}}
 /* readouts */
@@ -87,6 +107,10 @@ button:focus-visible{outline:3px solid var(--route);outline-offset:2px}
       <div id="ring"></div>
       <div id="menu"><div class="c" id="mc">slide + lift</div></div>
       <div id="toast"></div>
+      <div id="shot"><div class="dim"></div><div id="sel"><span class="sz" id="sz"></span></div>
+        <div class="chips" id="chips"></div><div class="shint">Pick a shape, then drag over the area</div></div>
+      <div id="flash"></div>
+      <img id="thumb" alt="Last screenshot">
     </div>
 
     <div class="card">
@@ -109,7 +133,8 @@ button:focus-visible{outline:3px solid var(--route);outline-offset:2px}
     <ol class="steps">
       <li>Hold, slide <b>up</b>, lift: a new tab opens. Slide <b>right</b> or <b>left</b>: the next or previous tab.</li>
       <li>Tap a link on the page, then hold and slide <b>up-left</b> to go back (<b>up-right</b> goes forward).</li>
-      <li>Slide <b>down</b> to close a tab, then <b>down-right</b> to reopen it. <b>Down-left</b> reloads.</li>
+      <li>Slide <b>down</b> to close a tab, then <b>down-right</b> to reopen it.</li>
+      <li>Slide <b>down-left</b> for a <b>screenshot</b>: pick a shape (Free, 1:1, 4:3, 3:2, 16:9, 9:16, 4:5), then drag over the area. It appears under “Screenshots” below, ready to save.</li>
       <li>Hold and lift without sliding: nothing happens. That's how you cancel.</li>
     </ol>
     <h2 style="margin-top:16px">On the touchscreen MacBook</h2>
@@ -121,6 +146,9 @@ button:focus-visible{outline:3px solid var(--route);outline-offset:2px}
     </ol>
     <p class="note">On a phone your finger always shows as “touch”, which is normal for phones. Nothing is installed and nothing leaves this page. The real app sends these actions to Safari, Chrome and other apps; here they run on the pretend browser.</p>
   </div>
+
+  <div class="row"><h2>Screenshots</h2></div>
+  <div class="shots" id="shots"><p class="note" style="margin:0">None yet. Hold on the browser, slide down-left, pick a shape and drag.</p></div>
 
   <div class="row">
     <h2>Event log</h2>
@@ -183,13 +211,14 @@ const ACT = {
   back(){ const t = tabs[cur]; if (!t || t.i === 0) return 'Nothing to go back to'; t.i--; render(); return 'Back'; },
   forward(){ const t = tabs[cur]; if (!t || t.i >= t.hist.length - 1) return 'Nothing to go forward to'; t.i++; render(); return 'Forward'; },
   reload(){ if (!tabs[cur]) return 'No tab'; const p = $('page'); p.classList.add('loading'); requestAnimationFrame(() => requestAnimationFrame(() => p.classList.remove('loading'))); return 'Reloaded'; },
+  shot(){ startShot(); return 'Screenshot: pick a shape, then drag'; },
   go(to){ const t = tabs[cur]; t.hist = t.hist.slice(0, t.i + 1); t.hist.push(to); t.i++; render(); return 'Opened ' + SITES[to].t; },
 };
 
 // Round menu: clockwise from the top.
 // Up: new tab, down: close. Left/right: switch tabs. Top corners: back/forward. Bottom corners: reload/reopen.
 const MENU = [['New tab','newtab','New tab'],['Forward ›','forward','Forward'],['Tab ▶','next','Next tab'],['Reopen','reopen','Reopen closed tab'],
-              ['Close','close','Close tab'],['Reload','reload','Reload'],['◀ Tab','prev','Previous tab'],['‹ Back','back','Back']];
+              ['Close','close','Close tab'],['Shot','shot','Screenshot'],['◀ Tab','prev','Previous tab'],['‹ Back','back','Back']];
 const HOLD = 500, DEAD = 28, R = 88, MOVE = 30;
 const angle = i => Math.PI/2 - i*2*Math.PI/MENU.length;
 menu.insertAdjacentHTML('afterbegin', MENU.map(([l], i) =>
@@ -221,6 +250,96 @@ function show(){
   v.textContent = n.join(' ');
 }
 
+// ---------- screenshot: pick a shape, drag over the area ----------
+const RATIOS = [['Free',null],['1:1',1],['4:3',4/3],['3:2',3/2],['16:9',16/9],['9:16',9/16],['4:5',4/5]];
+const shotEl = $('shot'), selEl = $('sel');
+const shot = {on:false, r:0, start:null, rect:null, id:null, n:0};
+try { shot.r = Math.min(+localStorage.getItem('hm-ratio') || 0, RATIOS.length - 1); } catch {}
+function drawChips(){
+  $('chips').innerHTML = RATIOS.map(([l], i) => `<span class="chip${i === shot.r ? ' on' : ''}" data-r="${i}">${l}</span>`).join('')
+    + '<span class="chip x" data-r="x">✕</span>';
+}
+let h2c = null;   // the page-to-picture library, loaded the first time it's needed
+function loadH2C(){
+  if (!h2c) h2c = new Promise((ok, fail) => {
+    if (window.html2canvas) return ok();
+    const s = document.createElement('script');
+    s.src = 'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js';
+    s.onload = ok; s.onerror = () => { h2c = null; fail(); };
+    document.head.appendChild(s);
+  });
+  return h2c;
+}
+function startShot(){
+  shot.on = true; shot.start = shot.rect = null;
+  drawChips(); selEl.style.display = 'none'; shotEl.className = 'on';
+  loadH2C().catch(() => log('could not load the picture library; the screenshot will show the area only'));
+  log('screenshot: pick a shape, then drag (shape ' + RATIOS[shot.r][0] + ')');
+}
+function stopShot(){ shot.on = false; shot.start = shot.rect = null; shot.id = null; shotEl.className = ''; }
+function shotDown(e){
+  const chip = document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-r]');
+  if (chip) {
+    if (chip.dataset.r === 'x') { stopShot(); toast('Screenshot cancelled'); log('screenshot cancelled'); return; }
+    shot.r = +chip.dataset.r; drawChips(); try { localStorage.setItem('hm-ratio', shot.r); } catch {}
+    log('shape: ' + RATIOS[shot.r][0]); return;
+  }
+  shot.start = local(e); shot.id = e.pointerId; shot.rect = null;
+  try { pad.setPointerCapture(e.pointerId); } catch {}
+}
+function shotMove(e){
+  if (!shot.start || e.pointerId !== shot.id) return;
+  const s = shot.start, p = local(e);
+  p.x = Math.min(Math.max(p.x, 0), pad.clientWidth); p.y = Math.min(Math.max(p.y, 0), pad.clientHeight);
+  let w = Math.abs(p.x - s.x), h = Math.abs(p.y - s.y);
+  const r = RATIOS[shot.r][1];
+  if (r && w > 0 && h > 0) { if (w / h > r) w = h * r; else h = w / r; }   // keep the chosen shape
+  const x = p.x >= s.x ? s.x : s.x - w, y = p.y >= s.y ? s.y : s.y - h;
+  shot.rect = {x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h)};
+  Object.assign(selEl.style, {display:'block', left:x+'px', top:y+'px', width:w+'px', height:h+'px'});
+  shotEl.classList.add('has');
+  $('sz').textContent = `${shot.rect.w} × ${shot.rect.h}`;
+}
+async function shotUp(e){
+  if (!shot.start || e.pointerId !== shot.id) return;
+  const r = shot.rect, ratio = RATIOS[shot.r][0];
+  shot.start = null;
+  if (!r || r.w < 8 || r.h < 8) { shot.rect = null; selEl.style.display = 'none'; shotEl.classList.remove('has'); return; }
+  stopShot();
+  $('flash').classList.remove('go'); void $('flash').offsetWidth; $('flash').classList.add('go');
+  let url = null;
+  try {
+    await loadH2C();
+    const scale = Math.min(window.devicePixelRatio || 1, 2);
+    const full = await window.html2canvas(pad, {backgroundColor: null, scale, logging: false,
+      ignoreElements: el => ['shot','flash','thumb','toast','ring','menu'].includes(el.id)});
+    const c = document.createElement('canvas');
+    c.width = Math.round(r.w * scale); c.height = Math.round(r.h * scale);
+    c.getContext('2d').drawImage(full, r.x * scale, r.y * scale, r.w * scale, r.h * scale, 0, 0, c.width, c.height);
+    url = c.toDataURL('image/png');
+  } catch { log('could not draw the picture; showing the area only'); }
+  addShot(url, r, ratio);
+}
+function addShot(url, r, ratio){
+  shot.n++;
+  const name = `HoldMenu screenshot ${shot.n} (${ratio.replace(':','x')}).png`;
+  const list = $('shots');
+  if (shot.n === 1) list.innerHTML = '';
+  const fig = document.createElement('figure');
+  const img = document.createElement('img');
+  img.alt = `Screenshot ${shot.n}, ${ratio}, ${r.w} by ${r.h}`;
+  if (url) img.src = url;
+  const cap = document.createElement('figcaption');
+  const info = document.createElement('span'); info.textContent = `${ratio} · ${r.w}×${r.h}`;
+  cap.appendChild(info);
+  if (url) { const a = document.createElement('a'); a.href = url; a.download = name; a.textContent = 'Save'; cap.appendChild(a); }
+  fig.append(img, cap); list.prepend(fig);
+  if (url) { const t = $('thumb'); t.src = url; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', 3500); }
+  toast(`Screenshot ${ratio} ${r.w}×${r.h}`);
+  log(`screenshot taken: ${ratio}, ${r.w}×${r.h} px`);
+}
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && shot.on) { stopShot(); toast('Screenshot cancelled'); } });
+
 // ---------- press, hold, slide, lift ----------
 let down = null, timer = null, open = false, sel = null, mcx = 0, mcy = 0;
 const local = e => { const r = pad.getBoundingClientRect(); return {x: e.clientX - r.left, y: e.clientY - r.top}; };
@@ -251,6 +370,7 @@ function tapAt(e){
 }
 
 pad.addEventListener('pointerdown', e => {
+  if (shot.on) { shotDown(e); return; }
   if (down) { closeMenu(); down = null; }   // a lost release never leaves the pad stuck
   const p = local(e);
   down = {x: p.x, y: p.y, id: e.pointerId, t: performance.now(), e};
@@ -271,6 +391,7 @@ pad.addEventListener('pointerdown', e => {
   show();
 });
 pad.addEventListener('pointermove', e => {
+  if (shot.on) { shotMove(e); return; }
   if (!down || e.pointerId !== down.id) return;
   const p = local(e), d = Math.hypot(p.x - down.x, p.y - down.y);
   if (!open) {
@@ -294,7 +415,7 @@ function end(e, cancelled){
   }
   down = null; show();
 }
-pad.addEventListener('pointerup', e => end(e, false));
+pad.addEventListener('pointerup', e => { if (shot.on && shot.start) shotUp(e); else end(e, false); });
 pad.addEventListener('pointercancel', e => { log('the system took over this touch (pointercancel): it may be using the hold itself'); end(e, true); });
 
 // Click events that follow a touch: the system also sends mouse clicks for touches.
