@@ -4,6 +4,53 @@ A press-and-hold round menu for macOS. Hold still anywhere for half a second, an
 
 It's a prototype for touchscreen Macs, such as the MacBook Pro with PROLED XDR Display. The aim is to make the touchscreen do more than scroll. It also works today with a trackpad.
 
+## Install on a new Mac
+
+It takes about 10 minutes, most of it downloading Apple's developer tools. You need macOS 13 or later, an internet connection, and your Mac password. Do each step in the **Terminal** app (press Cmd+Space, type Terminal, press Return).
+
+**1. Install Apple's Command Line Tools.** They're free and include `git` and Swift (about 1 GB).
+
+```bash
+xcode-select --install
+```
+
+Click **Install** in the window that opens, and wait for it to finish. If it says they're already installed, go to the next step.
+
+**2. Install Homebrew and the GitHub app, then sign in to GitHub.** The repo is private, so the Mac needs your GitHub login to download it. When Homebrew finishes, it prints two or three "Next steps" commands. Run those before the next line.
+
+```bash
+/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+```
+
+```bash
+brew install gh
+```
+
+```bash
+gh auth login
+```
+
+For `gh auth login`, choose **GitHub.com**, then **HTTPS**, then **Login with a web browser**, and follow the code it shows.
+
+**3. Download HoldMenu and install it.**
+
+```bash
+mkdir -p ~/Desktop/Projects && cd ~/Desktop/Projects && gh repo clone phumzxter/HoldMenu && cd HoldMenu && ./install.sh
+```
+
+The installer builds the app, puts **HoldMenu** in Applications, sets it to start when you log in, and opens it. It may ask for your Mac password to copy the app into Applications.
+
+**4. Allow Accessibility (first time only).** macOS asks to give HoldMenu Accessibility access. Click **Open System Settings** and turn on **HoldMenu**. A couple of seconds later the hold menu switches on by itself; look for the ◎ icon in the menu bar.
+
+Then try it: in Safari, press and hold still for half a second, slide towards a button, and lift.
+
+### Using it
+
+- The ◎ menu bar icon has **Hold menu on** (to turn it on or off), **Edit menus…**, **Open test window**, **Show log**, and **Quit**.
+- **Update** to the latest version: `cd ~/Desktop/Projects/HoldMenu && git pull && ./install.sh`
+- **Remove** it: `cd ~/Desktop/Projects/HoldMenu && ./uninstall.sh`. Your menus.json is kept.
+- If the hold menu stops working after an update, macOS may have reset the permission. Open **System Settings → Privacy & Security → Accessibility**, remove HoldMenu with the **–** button, then choose **Hold menu on** in the ◎ menu and allow it again.
+
 ## What it does
 
 - **Hold menu in any app (Global mode).** Press and hold still for 0.5 s, and a round menu appears. Slide towards a button (you don't have to land on it exactly), then lift to run it. Lifting near where you started cancels.
@@ -51,19 +98,19 @@ If the file has a mistake, the built-in menus are used and the log says what's w
 - **Normal clicks still work.** A press is held back for up to 0.5 s. If you let go or drag before then, the click or drag is replayed to the app unchanged.
 - **Test window.** It shows touch dots, a hold ring, two-finger swipe tab switching, and a log of every touch, click, and gesture. The log is also written to `~/touch-log.txt`.
 
-## Run it
+## Run it for development
 
-Requires macOS 13+ and Swift 5.9+ (Xcode or the Command Line Tools).
+Requires macOS 13+ and Swift 5.9+ (Xcode or the Command Line Tools). Quit the installed app first (◎ menu → Quit) so the two don't both catch your holds.
 
 ```bash
 swift run
 ```
 
-Then, in the test window, tick **Global mode** and try a hold in Safari.
+This opens the test window instead of the menu bar icon. Tick **Global mode** and try a hold in Safari.
 
 ### Permissions
 
-Global mode uses a system event tap, and the shortcuts are sent as key presses. Allow the app you launch it from (Terminal, iTerm, or your editor) in:
+The installed app asks for Accessibility itself. When running with `swift run`, allow the app you launch it from (Terminal, iTerm, or your editor) in:
 
 - **System Settings → Privacy & Security → Accessibility**
 - **System Settings → Privacy & Security → Input Monitoring**, if Global mode reports it "could not start"
@@ -71,7 +118,9 @@ Global mode uses a system event tap, and the shortcuts are sent as key presses. 
 ## How it works
 
 - `Sources/HoldMenu/GlobalHold.swift` contains the event tap that holds back presses, detects a still hold, and shows the floating round menu. It picks the action by slide direction and sends the shortcut to the front app.
-- `Sources/HoldMenu/main.swift` contains the test window: touch logging, hold ring, in-window round pop-up, and two-finger swipe to switch tabs.
+- `Sources/HoldMenu/MenuConfig.swift` contains the per-app menus and reads `menus.json`.
+- `Sources/HoldMenu/main.swift` contains the menu bar icon (installed app) and the test window: touch logging, hold ring, in-window round pop-up, and two-finger swipe to switch tabs.
+- `install.sh` builds a release copy, wraps it in `HoldMenu.app`, signs it on your Mac (no Apple developer account needed), copies it to Applications, and adds a login item (`~/Library/LaunchAgents/com.phumzxter.HoldMenu.plist`). The log goes to `~/Library/Logs/HoldMenu.log`.
 
 ## Status and open questions
 

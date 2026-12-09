@@ -6,7 +6,19 @@ import ApplicationServices
 // plus (via a global monitor) events that go to OTHER apps.
 // Output goes to the window, to stdout, and to ~/touch-log.txt.
 
-let logPath = NSHomeDirectory() + "/touch-log.txt"
+// Installed as HoldMenu.app (by install.sh): runs in the menu bar with the hold menu on.
+// Run with `swift run`: opens the test window, as before.
+let isInstalledApp = Bundle.main.bundlePath.hasSuffix(".app")
+
+let logPath: String = {
+    guard isInstalledApp else { return NSHomeDirectory() + "/touch-log.txt" }
+    let path = NSHomeDirectory() + "/Library/Logs/HoldMenu.log"
+    // Start a fresh log when it gets big, so a menu bar app running for months doesn't fill the disk.
+    if let size = (try? FileManager.default.attributesOfItem(atPath: path))?[.size] as? Int, size > 2_000_000 {
+        try? FileManager.default.removeItem(atPath: path)
+    }
+    return path
+}()
 let timeFormatter: DateFormatter = {
     let f = DateFormatter()
     f.dateFormat = "HH:mm:ss.SSS"
@@ -478,12 +490,127 @@ final class TouchView: NSView {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     var window: NSWindow!
     var monitor: Any?
+    var globalBox: NSButton?
+    var statusItem: NSStatusItem?
+    var toggleItem: NSMenuItem?
+    var permissionTimer: Timer?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        if isInstalledApp {
+            startMenuBarMode()
+        } else {
+            buildWindow()
+            window.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+            // Global monitor: logs clicks and gestures that go to OTHER apps (test window only).
+            let mask: NSEvent.EventTypeMask = [.directTouch, .leftMouseDown, .leftMouseUp, .leftMouseDragged,
+                                               .swipe, .magnify, .rotate, .beginGesture, .endGesture, .gesture]
+            monitor = NSEvent.addGlobalMonitorForEvents(matching: mask) { event in
+                writeLog("[global] " + describeEvent(event))
+            }
+        }
+    }
+
+    // MARK: Menu bar mode (installed app)
+
+    func startMenuBarMode() {
+        writeLog("HoldMenu started from \(Bundle.main.bundlePath). Log: \(logPath)")
+        MenuConfigStore.shared.ensureFile()
+
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        if let button = item.button {
+            button.image = NSImage(systemSymbolName: "circle.circle", accessibilityDescription: "HoldMenu")
+            button.image?.isTemplate = true
+        }
+        let menu = NSMenu()
+        let toggle = NSMenuItem(title: "Hold menu on", action: #selector(menuToggle), keyEquivalent: "")
+        toggle.target = self
+        menu.addItem(toggle)
+        menu.addItem(.separator())
+        for (title, sel) in [("Edit menus…", #selector(editMenusTapped)),
+                             ("Open test window", #selector(openTestWindow)),
+                             ("Show log", #selector(showLog)),
+                             ("Accessibility settings…", #selector(openAccessibilitySettings))] {
+            let mi = NSMenuItem(title: title, action: sel, keyEquivalent: "")
+            mi.target = self
+            menu.addItem(mi)
+        }
+        menu.addItem(.separator())
+        let quit = NSMenuItem(title: "Quit HoldMenu", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        menu.addItem(quit)
+        item.menu = menu
+        statusItem = item
+        toggleItem = toggle
+
+        // Respect the last on/off choice (on by default).
+        let wantOn = UserDefaults.standard.object(forKey: "holdMenuOn") as? Bool ?? true
+        if wantOn { turnOnWhenAllowed() } else { updateToggle() }
+    }
+
+    // Starts the hold menu, asking for Accessibility first if needed and waiting until it's granted.
+    func turnOnWhenAllowed() {
+        let promptKey = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
+        if AXIsProcessTrustedWithOptions([promptKey: true] as CFDictionary), GlobalHold.shared.start() {
+            updateToggle()
+            return
+        }
+        writeLog("Waiting for Accessibility permission (System Settings → Privacy & Security → Accessibility → HoldMenu)")
+        updateToggle(waiting: true)
+        permissionTimer?.invalidate()
+        let t = Timer(timeInterval: 2, repeats: true) { [weak self] timer in
+            guard AXIsProcessTrusted() else { return }
+            timer.invalidate()
+            if GlobalHold.shared.start() { writeLog("Accessibility granted: hold menu on") }
+            self?.updateToggle()
+        }
+        RunLoop.main.add(t, forMode: .common)
+        permissionTimer = t
+    }
+
+    func updateToggle(waiting: Bool = false) {
+        let on = GlobalHold.shared.isRunning
+        toggleItem?.state = on ? .on : .off
+        toggleItem?.title = waiting ? "Hold menu (waiting for Accessibility)" : "Hold menu on"
+        statusItem?.button?.appearsDisabled = !on
+        globalBox?.state = on ? .on : .off
+    }
+
+    @objc func menuToggle() {
+        if GlobalHold.shared.isRunning {
+            GlobalHold.shared.stop()
+            UserDefaults.standard.set(false, forKey: "holdMenuOn")
+            updateToggle()
+        } else {
+            UserDefaults.standard.set(true, forKey: "holdMenuOn")
+            turnOnWhenAllowed()
+        }
+    }
+
+    @objc func openTestWindow() {
+        if window == nil { buildWindow() }
+        updateToggle()
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    @objc func showLog() {
+        NSWorkspace.shared.open(URL(fileURLWithPath: logPath))
+    }
+
+    @objc func openAccessibilitySettings() {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
+            NSWorkspace.shared.open(url)
+        }
+    }
+
+    // MARK: Test window
+
+    func buildWindow() {
         window = NSWindow(contentRect: NSRect(x: 200, y: 200, width: 720, height: 520),
                           styleMask: [.titled, .closable, .resizable, .miniaturizable],
                           backing: .buffered, defer: false)
         window.title = "HoldMenu – test window"
+        window.isReleasedWhenClosed = false   // the menu bar app reopens it later
 
         let content = window.contentView!
         let touchArea = TouchView(frame: NSRect(x: 0, y: 260, width: 720, height: 260))
@@ -504,6 +631,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         globalBox.frame = NSRect(x: 440, y: 497, width: 270, height: 22)
         globalBox.autoresizingMask = [.minXMargin, .minYMargin]
         content.addSubview(globalBox)
+        self.globalBox = globalBox
+        globalBox.state = GlobalHold.shared.isRunning ? .on : .off
 
         let testButton = NSButton(title: "Test next tab", target: self, action: #selector(testButtonTapped))
         testButton.frame = NSRect(x: 12, y: 470, width: 140, height: 24)
@@ -552,19 +681,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
 
-        window.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
-
-        writeLog("Started. Log file: \(logPath)")
+        writeLog("Test window open. Log file: \(logPath)")
         MenuConfigStore.shared.ensureFile()
         writeLog("Menus: \(MenuConfigStore.shared.url.path)")
-
-        // Global monitor: events delivered to OTHER apps (requires no special permission for mouse/gesture events).
-        let mask: NSEvent.EventTypeMask = [.directTouch, .leftMouseDown, .leftMouseUp, .leftMouseDragged,
-                                           .swipe, .magnify, .rotate, .beginGesture, .endGesture, .gesture]
-        monitor = NSEvent.addGlobalMonitorForEvents(matching: mask) { event in
-            writeLog("[global] " + describeEvent(event))
-        }
     }
 
     @objc func testButtonTapped() {
@@ -581,6 +700,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if !GlobalHold.shared.start() { sender.state = .off }
         } else {
             GlobalHold.shared.stop()
+        }
+        if isInstalledApp {
+            UserDefaults.standard.set(GlobalHold.shared.isRunning, forKey: "holdMenuOn")
+            updateToggle()
         }
     }
 
@@ -611,7 +734,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 }
 
 let app = NSApplication.shared
-app.setActivationPolicy(.regular)
+// Installed: menu bar only, no Dock icon. Test window build: a normal app.
+app.setActivationPolicy(isInstalledApp ? .accessory : .regular)
 let delegate = AppDelegate()
 app.delegate = delegate
 app.run()
