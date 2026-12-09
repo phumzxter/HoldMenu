@@ -1,0 +1,597 @@
+import AppKit
+import ApplicationServices
+
+// Touch logger prototype.
+// Logs every touch, mouse, scroll, and gesture event this app receives,
+// plus (via a global monitor) events that go to OTHER apps.
+// Output goes to the window, to stdout, and to ~/touch-log.txt.
+
+let logPath = NSHomeDirectory() + "/touch-log.txt"
+let timeFormatter: DateFormatter = {
+    let f = DateFormatter()
+    f.dateFormat = "HH:mm:ss.SSS"
+    return f
+}()
+
+var logTextView: NSTextView?
+
+func writeLog(_ line: String) {
+    let stamped = "\(timeFormatter.string(from: Date())) \(line)"
+    print(stamped)
+    fflush(stdout)
+    if let data = (stamped + "\n").data(using: .utf8) {
+        if let handle = FileHandle(forWritingAtPath: logPath) {
+            handle.seekToEndOfFile()
+            handle.write(data)
+            handle.closeFile()
+        } else {
+            FileManager.default.createFile(atPath: logPath, contents: data)
+        }
+    }
+    DispatchQueue.main.async {
+        guard let tv = logTextView else { return }
+        tv.textStorage?.append(NSAttributedString(
+            string: stamped + "\n",
+            attributes: [.font: NSFont.monospacedSystemFont(ofSize: 11, weight: .regular),
+                         .foregroundColor: NSColor.labelColor]))
+        tv.scrollToEndOfDocument(nil)
+    }
+}
+
+func describeTouches(_ event: NSEvent) -> String {
+    let touches = event.allTouches()
+    if touches.isEmpty { return "touches=0" }
+    let parts = touches.map { t -> String in
+        let kind = t.type == .direct ? "DIRECT" : "indirect"
+        let pos = String(format: "(%.3f, %.3f)", t.normalizedPosition.x, t.normalizedPosition.y)
+        return "id=\(String(describing: t.identity)) type=\(kind) phase=\(t.phase.rawValue) pos=\(pos) resting=\(t.isResting)"
+    }
+    return "touches=\(touches.count) " + parts.joined(separator: " | ")
+}
+
+func describeEvent(_ event: NSEvent) -> String {
+    let type = event.type.rawValue
+    var s = "type=\(type) location=\(String(format: "(%.0f, %.0f)", event.locationInWindow.x, event.locationInWindow.y))"
+    s += " " + describeTouches(event)
+    return s
+}
+
+var verboseMoves = false
+
+// The touch box, so any part of the app can show a status line in it.
+weak var touchView: TouchView?
+func reportStatus(_ s: String) {
+    touchView?.showStatus(s)
+}
+
+// Browsers we send shortcuts to, in fallback order.
+let browserBundleIDs = ["com.apple.Safari", "com.google.Chrome"]
+var lastBrowser: NSRunningApplication?
+
+// The browser to send keys to: the one in front, else the last one used, else Safari, else Chrome.
+func browserTarget() -> NSRunningApplication? {
+    if let front = NSWorkspace.shared.frontmostApplication,
+       let id = front.bundleIdentifier, browserBundleIDs.contains(id) {
+        return front
+    }
+    if let last = lastBrowser, !last.isTerminated { return last }
+    for id in browserBundleIDs {
+        if let app = NSRunningApplication.runningApplications(withBundleIdentifier: id).first { return app }
+    }
+    return nil
+}
+
+// Posts a Cmd (+ optional Shift) key combo to the browser.
+// Posting key events needs Accessibility permission (System Settings > Privacy & Security > Accessibility).
+func sendBrowserKey(_ keyCode: CGKeyCode, shift: Bool = false, name: String) {
+    writeLog("[test] Accessibility trusted: \(AXIsProcessTrusted())")
+    guard let target = browserTarget() else {
+        writeLog("[test] No Safari or Chrome found. Open one first.")
+        return
+    }
+    target.activate()
+    var flags: CGEventFlags = [.maskCommand]
+    if shift { flags.insert(.maskShift) }
+    guard let down = CGEvent(keyboardEventSource: nil, virtualKey: keyCode, keyDown: true),
+          let up = CGEvent(keyboardEventSource: nil, virtualKey: keyCode, keyDown: false) else {
+        writeLog("[test] could not create key event")
+        return
+    }
+    down.flags = flags
+    up.flags = flags
+    // Give the browser a moment to become frontmost before the keystroke.
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+        down.post(tap: .cghidEventTap)
+        up.post(tap: .cghidEventTap)
+        writeLog("[test] sent \(name) to \(target.localizedName ?? "browser")")
+        reportStatus("Sent \(name) to \(target.localizedName ?? "browser")")
+    }
+}
+
+// Key codes: ] = 30, [ = 33, W = 13, T = 17, R = 15.
+func switchSafariTab(next: Bool) {
+    sendBrowserKey(next ? 30 : 33, shift: true, name: next ? "Cmd+Shift+]" : "Cmd+Shift+[")
+}
+
+// A circular view that only takes clicks inside its circle, so clicks outside pass through to the touch box.
+final class RoundMenuView: NSView {
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        let local = convert(point, from: superview)
+        let c = NSPoint(x: bounds.midX, y: bounds.midY)
+        if hypot(local.x - c.x, local.y - c.y) > bounds.width / 2 { return nil }
+        return super.hitTest(point)
+    }
+}
+
+final class TouchView: NSView {
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        allowedTouchTypes = [.direct, .indirect]  // raw NSTouch delivery for this view
+        wantsRestingTouches = true
+        // Redraw 30 times a second so the hold ring and fading dots animate.
+        // Added in .common mode so it keeps running while touches or clicks are being tracked.
+        let redraw = Timer(timeInterval: 1.0 / 30.0, repeats: true) { [weak self] _ in
+            self?.needsDisplay = true
+        }
+        RunLoop.main.add(redraw, forMode: .common)
+    }
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    override var acceptsFirstResponder: Bool { true }
+
+    // MARK: Hold-to-show pop-up state
+    // A hold is one finger (or one mouse button) that stays still. The pop-up opens when it lifts,
+    // if it lasted at least holdDuration seconds without moving more than holdMoveTolerance points.
+    private var holdOrigin: NSPoint?
+    private var holdStart = Date()
+    private var holdValid = false
+    private var holdTimer: Timer?
+    private var popupButtons: [NSButton] = []   // buttons in the open pop-up
+    private var highlighted: NSButton?          // button under the finger while the pop-up is open
+    private var popup: NSView?
+    private let holdDuration: TimeInterval = 0.5   // how long to keep still
+    private let holdMoveTolerance: CGFloat = 30    // finger may drift this many points and still count
+
+    // MARK: Two-finger horizontal scroll state
+    private var scrollAccumX: CGFloat = 0
+    private var scrollSwitched = false
+
+    // MARK: Visual feedback state
+    private var dots: [(point: NSPoint, time: Date, direct: Bool)] = []   // fading touch dots
+    private var statusText = "Touch, click, or swipe in this box"
+    private var statusReset: DispatchWorkItem?
+
+    func showStatus(_ s: String) {
+        statusText = s
+        statusReset?.cancel()
+        let reset = DispatchWorkItem { [weak self] in
+            self?.statusText = "Touch, click, or swipe in this box"
+        }
+        statusReset = reset
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0, execute: reset)
+    }
+
+    private func addDot(_ p: NSPoint, direct: Bool) {
+        let now = Date()
+        dots.append((point: p, time: now, direct: direct))
+        dots.removeAll { now.timeIntervalSince($0.time) > 1.0 }
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        super.draw(dirtyRect)
+        let now = Date()
+
+        // Touch dots: green = finger on the screen (direct), blue = trackpad or mouse (indirect).
+        for d in dots {
+            let alpha = max(0, 1 - now.timeIntervalSince(d.time))
+            (d.direct ? NSColor.systemGreen : NSColor.systemBlue).withAlphaComponent(alpha * 0.8).setFill()
+            NSBezierPath(ovalIn: NSRect(x: d.point.x - 14, y: d.point.y - 14, width: 28, height: 28)).fill()
+        }
+
+        // Hold ring: fills up while you keep still. When it's full, lifting opens the pop-up.
+        if let origin = holdOrigin, holdValid, popup == nil {
+            let fraction = min(1, now.timeIntervalSince(holdStart) / holdDuration)
+            let ring = NSBezierPath()
+            ring.appendArc(withCenter: origin, radius: 34, startAngle: 90, endAngle: 90 - CGFloat(360 * fraction), clockwise: true)
+            ring.lineWidth = 5
+            NSColor.systemOrange.setStroke()
+            ring.stroke()
+        }
+
+        // Status line.
+        let attrs: [NSAttributedString.Key: Any] = [
+            .font: NSFont.systemFont(ofSize: 18, weight: .bold),
+            .foregroundColor: NSColor.labelColor
+        ]
+        (statusText as NSString).draw(at: NSPoint(x: 14, y: bounds.height - 36), withAttributes: attrs)
+    }
+
+    private func touchPoint(_ event: NSEvent) -> NSPoint? {
+        // Use the event's window location instead of NSTouch.location(in:), which fails silently here.
+        convert(event.locationInWindow, from: nil)
+    }
+
+    // MARK: Hold handling (the pop-up opens on release, after a still press)
+
+    private func beginHold(at point: NSPoint) {
+        cancelHold()
+        holdOrigin = point
+        holdStart = Date()
+        holdValid = true
+        writeLog(String(format: "[hold] press started at (%.0f, %.0f)", point.x, point.y))
+        // Open the pop-up while the finger is still down, once it has been still long enough.
+        let timer = Timer(timeInterval: holdDuration, repeats: false) { [weak self] _ in
+            guard let self = self, self.holdValid, let origin = self.holdOrigin else { return }
+            self.holdTimer = nil
+            writeLog(String(format: "[hold] held long enough at (%.0f, %.0f) -> pop-up", origin.x, origin.y))
+            self.showStatus("Slide onto an action, then lift")
+            self.showPopup(at: origin)
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        holdTimer = timer
+    }
+
+    private func moveHold(to point: NSPoint) {
+        // Once the pop-up is open, sliding picks an action instead of cancelling.
+        if popup != nil {
+            updateHighlight(at: point)
+            return
+        }
+        guard holdValid, let origin = holdOrigin else { return }
+        let moved = hypot(point.x - origin.x, point.y - origin.y)
+        if moved > holdMoveTolerance {
+            writeLog(String(format: "[hold] not a hold: moved %.0f points", moved))
+            cancelHold()
+        }
+    }
+
+    // Lights up the pop-up button under the finger.
+    private func updateHighlight(at point: NSPoint) {
+        guard let disc = popup else { return }
+        let local = disc.convert(point, from: self)
+        let hit = popupButtons.first { $0.frame.contains(local) }
+        if hit === highlighted { return }
+        highlighted?.layer?.backgroundColor = NSColor(calibratedWhite: 0.28, alpha: 1).cgColor
+        hit?.layer?.backgroundColor = NSColor.systemBlue.cgColor
+        highlighted = hit
+    }
+
+    private func cancelHold() {
+        holdTimer?.invalidate()
+        holdTimer = nil
+        holdValid = false
+        holdOrigin = nil
+    }
+
+    // Called when the finger or mouse button lifts.
+    private func endHold() {
+        holdTimer?.invalidate()
+        holdTimer = nil
+        holdValid = false
+        holdOrigin = nil
+
+        // Lifted with the pop-up open: run the button under the finger, or just close if none.
+        if popup != nil {
+            let chosen = highlighted
+            highlighted = nil
+            writeLog("[popup] lifted on \(chosen?.title ?? "nothing")")
+            if let b = chosen {
+                popupButtonTapped(b)
+            } else {
+                dismissPopup()
+            }
+            return
+        }
+        writeLog("[hold] lifted before the pop-up opened")
+    }
+
+    // Closes the round pop-up when the touch lands outside its circle.
+    private func dismissPopupIfTouched(at point: NSPoint?) {
+        guard let pop = popup, let p = point else { return }
+        let c = NSPoint(x: pop.frame.midX, y: pop.frame.midY)
+        if hypot(p.x - c.x, p.y - c.y) > pop.frame.width / 2 { dismissPopup() }
+    }
+
+    // Round pop-up: a dark disc with six round buttons in a ring around a centre label.
+    private func showPopup(at point: NSPoint) {
+        dismissPopup()
+        let diameter: CGFloat = 240
+        let radius = diameter / 2
+        // Keep the whole disc inside the touch box.
+        let x = min(max(point.x - radius, 8), bounds.width - diameter - 8)
+        let y = min(max(point.y - radius, 8), bounds.height - diameter - 8)
+
+        let disc = RoundMenuView(frame: NSRect(x: x, y: y, width: diameter, height: diameter))
+        disc.wantsLayer = true
+        disc.layer?.backgroundColor = NSColor(calibratedWhite: 0.12, alpha: 0.95).cgColor
+        disc.layer?.cornerRadius = radius
+        disc.layer?.masksToBounds = true
+        disc.layer?.borderWidth = 1
+        disc.layer?.borderColor = NSColor.white.withAlphaComponent(0.25).cgColor
+
+        // Centre label.
+        let centre = NSTextField(labelWithString: "Tabs")
+        centre.font = .systemFont(ofSize: 12, weight: .semibold)
+        centre.textColor = .white
+        centre.alignment = .center
+        centre.frame = NSRect(x: radius - 40, y: radius - 9, width: 80, height: 18)
+        disc.addSubview(centre)
+
+        // Six round buttons on a ring around the centre, starting at the top and going clockwise.
+        let buttons: [(String, Int)] = [
+            ("◀ Prev", 0), ("Next ▶", 1), ("Close", 2),
+            ("New", 3), ("Reload", 4), ("✕", 5)
+        ]
+        let ringRadius: CGFloat = 80
+        let size: CGFloat = 66
+        for (i, item) in buttons.enumerated() {
+            let angle = CGFloat.pi / 2 - CGFloat(i) * (2 * CGFloat.pi / CGFloat(buttons.count))
+            let cx = radius + ringRadius * cos(angle)
+            let cy = radius + ringRadius * sin(angle)
+            let b = NSButton(title: item.0, target: self, action: #selector(popupButtonTapped(_:)))
+            b.tag = item.1
+            b.isBordered = false
+            b.wantsLayer = true
+            b.layer?.backgroundColor = NSColor(calibratedWhite: 0.28, alpha: 1).cgColor
+            b.layer?.cornerRadius = size / 2
+            b.attributedTitle = NSAttributedString(string: item.0, attributes: [
+                .foregroundColor: NSColor.white,
+                .font: NSFont.systemFont(ofSize: 11, weight: .medium)
+            ])
+            b.frame = NSRect(x: cx - size / 2, y: cy - size / 2, width: size, height: size)
+            disc.addSubview(b)
+            popupButtons.append(b)
+        }
+
+        addSubview(disc)
+        popup = disc
+        writeLog("[popup] round pop-up shown at \(disc.frame)")
+    }
+
+    // Opens the pop-up in the middle of the box, without a hold (for testing the pop-up itself).
+    func openPopupForTest() {
+        writeLog("[popup] Show pop-up button pressed")
+        showStatus("Pop-up opened by button")
+        showPopup(at: NSPoint(x: bounds.midX, y: bounds.midY))
+    }
+
+    private func dismissPopup() {
+        popup?.removeFromSuperview()
+        popup = nil
+        popupButtons = []
+        highlighted = nil
+    }
+
+    @objc private func popupButtonTapped(_ sender: NSButton) {
+        switch sender.tag {
+        case 0: switchSafariTab(next: false)
+        case 1: switchSafariTab(next: true)
+        case 2: sendBrowserKey(13, name: "Cmd+W (close tab)")
+        case 3: sendBrowserKey(17, name: "Cmd+T (new tab)")
+        case 4: sendBrowserKey(15, name: "Cmd+R (reload)")
+        default: break
+        }
+        dismissPopup()
+    }
+
+    // MARK: Touch input
+
+    override func touchesBegan(with event: NSEvent) {
+        writeLog("[view] touchesBegan  " + describeEvent(event))
+        let p = touchPoint(event)
+        dismissPopupIfTouched(at: p)
+        for t in event.allTouches() { addDot(convert(event.locationInWindow, from: nil), direct: t.type == .direct) }
+        let count = event.allTouches().count
+        showStatus(count == 1 ? "1 finger down: keep still, then lift" : "\(count) fingers down")
+        if count == 1, let p = p {
+            beginHold(at: p)
+        } else {
+            cancelHold()   // two or more fingers: not a hold
+        }
+    }
+
+    override func touchesMoved(with event: NSEvent) {
+        if verboseMoves { writeLog("[view] touchesMoved  " + describeEvent(event)) }
+        for t in event.allTouches() { addDot(convert(event.locationInWindow, from: nil), direct: t.type == .direct) }
+        if event.allTouches().count > 1 { cancelHold() }
+        else if let p = touchPoint(event) { moveHold(to: p) }
+    }
+
+    override func touchesEnded(with event: NSEvent) {
+        writeLog("[view] touchesEnded  " + describeEvent(event))
+        endHold()
+    }
+
+    override func touchesCancelled(with event: NSEvent) {
+        writeLog("[view] touchesCancelled " + describeEvent(event))
+        cancelHold()
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        writeLog("[view] mouseDown  " + describeEvent(event))
+        let p = convert(event.locationInWindow, from: nil)
+        dismissPopupIfTouched(at: p)
+        addDot(p, direct: false)
+        showStatus("Click: keep still, then release")
+        beginHold(at: p)
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        writeLog("[view] mouseUp  " + describeEvent(event))
+        endHold()
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        if verboseMoves { writeLog("[view] mouseDragged  " + describeEvent(event)) }
+        let p = convert(event.locationInWindow, from: nil)
+        addDot(p, direct: false)
+        moveHold(to: p)
+    }
+
+    override func rightMouseDown(with event: NSEvent) { writeLog("[view] rightMouseDown  " + describeEvent(event)) }
+
+    // MARK: Two-finger swipes and gestures
+
+    override func scrollWheel(with event: NSEvent) {
+        writeLog(String(format: "[view] scrollWheel phase=%lu dy=%.2f dx=%.2f momentum=%lu",
+                        event.phase.rawValue, event.scrollingDeltaY, event.scrollingDeltaX, event.momentumPhase.rawValue))
+
+        // Only trackpad two-finger gestures have phases. Mouse wheels and momentum events are ignored here.
+        guard !event.phase.isEmpty else { return }
+
+        if event.phase.contains(.began) || event.phase.contains(.mayBegin) {
+            scrollAccumX = 0
+            scrollSwitched = false
+        }
+        // Accumulate only horizontal movement, so vertical scrolling never switches tabs.
+        if abs(event.scrollingDeltaX) > abs(event.scrollingDeltaY) {
+            scrollAccumX += event.scrollingDeltaX
+        }
+        // One tab switch per gesture once the horizontal distance passes the threshold.
+        if !scrollSwitched && abs(scrollAccumX) > 80 {
+            scrollSwitched = true
+            writeLog(String(format: "[scroll] two-finger horizontal swipe, accum dx=%.1f -> tab switch", scrollAccumX))
+            showStatus(scrollAccumX < 0 ? "Two-finger swipe: Next tab" : "Two-finger swipe: Previous tab")
+            switchSafariTab(next: scrollAccumX < 0)
+        }
+        if event.phase.contains(.ended) || event.phase.contains(.cancelled) {
+            scrollAccumX = 0
+            scrollSwitched = false
+        }
+    }
+
+    override func swipe(with event: NSEvent) {
+        writeLog("[view] swipe dx=\(event.deltaX) dy=\(event.deltaY)")
+        // Horizontal swipe switches tabs (direction sign is logged so we can check it on the Mac).
+        if event.deltaX != 0 {
+            showStatus(event.deltaX < 0 ? "Swipe: Next tab" : "Swipe: Previous tab")
+            switchSafariTab(next: event.deltaX < 0)
+        }
+    }
+
+    override func magnify(with event: NSEvent) { writeLog("[view] magnify \(event.magnification)") }
+    override func rotate(with event: NSEvent) { writeLog("[view] rotate \(event.rotation)") }
+    override func beginGesture(with event: NSEvent) { writeLog("[view] beginGesture") }
+    override func endGesture(with event: NSEvent) { writeLog("[view] endGesture") }
+}
+
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    var window: NSWindow!
+    var monitor: Any?
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        window = NSWindow(contentRect: NSRect(x: 200, y: 200, width: 720, height: 520),
+                          styleMask: [.titled, .closable, .resizable, .miniaturizable],
+                          backing: .buffered, defer: false)
+        window.title = "HoldMenu – test window"
+
+        let content = window.contentView!
+        let touchArea = TouchView(frame: NSRect(x: 0, y: 260, width: 720, height: 260))
+        touchArea.autoresizingMask = [.width, .minYMargin]
+        touchView = touchArea
+        touchArea.wantsLayer = true
+        touchArea.layer?.backgroundColor = NSColor.systemGray.withAlphaComponent(0.15).cgColor
+        content.addSubview(touchArea)
+
+        let label = NSTextField(labelWithString: "Touch / drag / two-finger swipe / hold here. Log below.")
+        label.frame = NSRect(x: 12, y: 500, width: 420, height: 18)
+        label.autoresizingMask = [.width, .minYMargin]
+        content.addSubview(label)
+
+        // Global mode: the hold menu works on top of any app (Safari, Chrome, Finder...).
+        let globalBox = NSButton(checkboxWithTitle: "Global mode (works in Safari & other apps)",
+                                 target: self, action: #selector(globalToggled(_:)))
+        globalBox.frame = NSRect(x: 440, y: 497, width: 270, height: 22)
+        globalBox.autoresizingMask = [.minXMargin, .minYMargin]
+        content.addSubview(globalBox)
+
+        let testButton = NSButton(title: "Test: Safari next tab (Cmd+Shift+])", target: self, action: #selector(testButtonTapped))
+        testButton.frame = NSRect(x: 12, y: 470, width: 300, height: 24)
+        testButton.autoresizingMask = [.minYMargin]
+        content.addSubview(testButton)
+
+        let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 720, height: 250))
+        scroll.autoresizingMask = [.width, .height]
+        scroll.hasVerticalScroller = true
+        let tv = NSTextView(frame: scroll.bounds)
+        tv.isEditable = false
+        tv.autoresizingMask = [.width]
+        tv.textContainer?.widthTracksTextView = true
+        scroll.documentView = tv
+        content.addSubview(scroll)
+        logTextView = tv
+
+        // Controls: verbose-move checkbox, clear button, and a pop-up test button.
+        let verboseBox = NSButton(checkboxWithTitle: "Verbose moves", target: self, action: #selector(verboseToggled(_:)))
+        verboseBox.frame = NSRect(x: 330, y: 470, width: 140, height: 24)
+        verboseBox.autoresizingMask = [.minYMargin]
+        content.addSubview(verboseBox)
+
+        let clearButton = NSButton(title: "Clear log", target: self, action: #selector(clearLogTapped))
+        clearButton.frame = NSRect(x: 480, y: 470, width: 100, height: 24)
+        clearButton.autoresizingMask = [.minYMargin]
+        content.addSubview(clearButton)
+
+        let popupButton = NSButton(title: "Show pop-up", target: self, action: #selector(showPopupTapped))
+        popupButton.frame = NSRect(x: 590, y: 470, width: 118, height: 24)
+        popupButton.autoresizingMask = [.minXMargin, .minYMargin]
+        content.addSubview(popupButton)
+
+        // Remember the last browser the user was in, so shortcuts still go there when the logger is in front.
+        NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { note in
+            if let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+               let id = app.bundleIdentifier, browserBundleIDs.contains(id) {
+                lastBrowser = app
+            }
+        }
+
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+
+        writeLog("Started. Log file: \(logPath)")
+
+        // Global monitor: events delivered to OTHER apps (requires no special permission for mouse/gesture events).
+        let mask: NSEvent.EventTypeMask = [.directTouch, .leftMouseDown, .leftMouseUp, .leftMouseDragged,
+                                           .swipe, .magnify, .rotate, .beginGesture, .endGesture, .gesture]
+        monitor = NSEvent.addGlobalMonitorForEvents(matching: mask) { event in
+            writeLog("[global] " + describeEvent(event))
+        }
+    }
+
+    @objc func testButtonTapped() {
+        switchSafariTab(next: true)
+    }
+
+    @objc func verboseToggled(_ sender: NSButton) {
+        verboseMoves = (sender.state == .on)
+        writeLog("[ui] verbose moves \(verboseMoves ? "on" : "off")")
+    }
+
+    @objc func globalToggled(_ sender: NSButton) {
+        if sender.state == .on {
+            if !GlobalHold.shared.start() { sender.state = .off }
+        } else {
+            GlobalHold.shared.stop()
+        }
+    }
+
+    @objc func showPopupTapped() {
+        touchView?.openPopupForTest()
+    }
+
+    @objc func clearLogTapped() {
+        logTextView?.string = ""
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        if let m = monitor { NSEvent.removeMonitor(m) }
+        if GlobalHold.shared.isRunning { GlobalHold.shared.stop() }
+    }
+}
+
+let app = NSApplication.shared
+app.setActivationPolicy(.regular)
+let delegate = AppDelegate()
+app.delegate = delegate
+app.run()
