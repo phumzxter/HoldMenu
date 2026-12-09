@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Touchscreen hold test</title>
+<meta name="claude:search" content="A one-page test bench for touchscreen Macs. Press and hold on a large pad to open a round menu, slide to an action and lift, while live readouts show whether the screen reports the finger as touch or mouse, how far it drifted, and whether macOS fired its own long-press menu. Works like a hardware diagnostic panel.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&family=Overpass+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a calm diagnostic bench, plain words, one clear verdict.
+   IDEA: a survey map legend beside the test ground; the pad is the land.
+   PICTURE: the large pad with the live round menu that opens under the finger.
+   COLOUR and TYPE: sea, land, contour brown, route magenta; Overpass.
+   LAYOUT: pad full width first, readouts and verdict beside or below it, log last. */
+:root{color-scheme:light dark;--bg:light-dark(#fbfbf2,#0d1c24);--ink:light-dark(#13242e,#e7efe9);--sea:light-dark(#bfe3ee,#173847);--brown:light-dark(#a8551b,#e09a5f);--route:#d6127e;--muted:light-dark(#566670,#9fb2b8);--card:light-dark(#ffffff,#122833)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Overpass,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,3vw,40px) max(5vw,16px);max-width:1240px;margin:0 auto}
+h1{font-size:clamp(30px,4vw,44px);line-height:1.05;margin:0 0 6px;font-weight:800;text-wrap:balance}
+.lede{margin:0;color:var(--muted);max-width:68ch}
+.grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:20px;margin-top:20px}
+@media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}}
+#pad{position:relative;height:clamp(340px,52vh,520px);border-radius:18px;background:var(--sea);overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:crosshair;
+ background-image:repeating-radial-gradient(circle at 30% 60%,transparent 0 38px,color-mix(in srgb,var(--brown) 22%,transparent) 38px 39px)}
+#pad .hint{position:absolute;inset:auto 0 16px;text-align:center;font-weight:600;color:var(--ink);opacity:.75;pointer-events:none}
+#ring{position:absolute;width:64px;height:64px;margin:-32px 0 0 -32px;border-radius:50%;border:3px solid var(--route);opacity:0;pointer-events:none}
+#menu{position:absolute;width:250px;height:250px;margin:-125px 0 0 -125px;border-radius:50%;background:rgba(20,22,26,.93);box-shadow:0 12px 40px rgba(0,0,0,.35);display:none;pointer-events:none}
+#menu .b{position:absolute;width:66px;height:66px;margin:-33px 0 0 -33px;border-radius:50%;background:#3d4247;color:#fff;font:600 12px Overpass,sans-serif;display:grid;place-items:center;text-align:center;transition:transform .08s}
+#menu .b.on{background:#0a84ff;transform:scale(1.1)}
+#menu .c{position:absolute;inset:0;display:grid;place-items:center;color:#fff;font:600 12px Overpass,sans-serif;text-align:center;padding:90px}
+.card{background:var(--card);border-radius:14px;padding:18px;border:1px solid color-mix(in srgb,var(--ink) 12%,transparent)}
+.card h2{font-size:17px;margin:0 0 10px}
+dl{margin:0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 14px}
+dt{color:var(--muted)}dd{margin:0;font:600 15px 'Overpass Mono',monospace;text-align:right;white-space:nowrap}
+#verdict{margin-top:16px;padding:14px 16px;border-radius:12px;background:color-mix(in srgb,var(--sea) 60%,transparent);font-weight:600}
+#verdict.good{background:color-mix(in srgb,#2fa36b 25%,transparent)}#verdict.warn{background:color-mix(in srgb,var(--brown) 25%,transparent)}
+.steps{margin:10px 0 0;padding-left:20px}.steps li{margin:4px 0}
+button{font:600 15px Overpass,sans-serif;min-height:44px;padding:0 18px;border-radius:10px;border:0;background:var(--ink);color:var(--bg);cursor:pointer}
+button:focus-visible{outline:3px solid var(--route);outline-offset:2px}
+#log{margin:12px 0 0;height:220px;overflow:auto;font:13px/1.5 'Overpass Mono',monospace;background:var(--card);border-radius:12px;padding:12px;border:1px solid color-mix(in srgb,var(--ink) 12%,transparent);white-space:pre-wrap}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-top:24px}
+.row h2{margin:0;font-size:20px}
+.note{color:var(--muted);font-size:14px;margin-top:10px}
+@media(prefers-reduced-motion:reduce){#menu .b{transition:none}}
+</style>
+</head>
+<body>
+<div class="band">
+  <h1>Does the touchscreen work with HoldMenu?</h1>
+  <p class="lede">Use your finger on the screen, not the trackpad. Press and hold still on the blue pad for half a second, slide towards a button, and lift. The panel on the right shows how the Mac reported your finger.</p>
+
+  <div class="grid">
+    <div id="pad" aria-label="Test pad: press and hold here">
+      <div id="ring"></div>
+      <div id="menu"><div class="c" id="mc">slide + lift</div></div>
+      <div class="hint" id="hint">Press and hold here with your finger</div>
+    </div>
+
+    <div class="card">
+      <h2>What the Mac reported</h2>
+      <dl>
+        <dt>Last press came as</dt><dd id="kind">–</dd>
+        <dt>Finger presses</dt><dd id="nTouch">0</dd>
+        <dt>Mouse / trackpad presses</dt><dd id="nMouse">0</dd>
+        <dt>Click events after a touch</dt><dd id="compat">–</dd>
+        <dt>macOS long-press menu fired</dt><dd id="ctx">no</dd>
+        <dt>Drift while holding</dt><dd id="drift">–</dd>
+        <dt>Menus opened by holding</dt><dd id="nMenu">0</dd>
+      </dl>
+      <div id="verdict">Waiting for a press with your finger.</div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:20px">
+    <h2>How to read the result</h2>
+    <ol class="steps">
+      <li><b>Finger press shows as “mouse”:</b> macOS turns touches into clicks, so HoldMenu should work as it is. This is the best result.</li>
+      <li><b>Shows as “touch”, and click events follow:</b> likely to work. Touches reach apps directly, and macOS also sends clicks.</li>
+      <li><b>Shows as “touch”, with no click events:</b> HoldMenu would need changes to read touches.</li>
+      <li><b>“macOS long-press menu fired” says yes:</b> macOS already uses hold for its own menu, so HoldMenu would need to get in first.</li>
+      <li><b>Drift over 30 px:</b> fingers wobble more than a cursor; HoldMenu's movement allowance would need to be raised. That's an easy change.</li>
+    </ol>
+    <p class="note">This page sees what Safari is given, which is a strong hint about what HoldMenu would see, but not proof. Nothing is installed and nothing leaves this page.</p>
+  </div>
+
+  <div class="row">
+    <h2>Event log</h2>
+    <div style="display:flex;gap:10px;flex-wrap:wrap"><button id="copy">Copy log</button><button id="clear">Clear</button></div>
+  </div>
+  <div id="log" role="log" aria-live="polite"></div>
+</div>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const pad = $('pad'), ring = $('ring'), menu = $('menu'), mc = $('mc'), logEl = $('log');
+const actions = [['New','New tab'],['Tab ▶','Next tab'],['Reload','Reload'],['Close','Close tab'],['Reopen','Reopen closed tab'],['◀ Tab','Previous tab']];
+const HOLD = 500, DEAD = 28, R = 84;
+const st = {nTouch:0, nMouse:0, nMenu:0, ctx:false, lastType:null, compatSeen:false, compatWatch:0, maxDrift:0};
+let down = null, timer = null, open = false, sel = null, lines = [];
+
+menu.insertAdjacentHTML('afterbegin', actions.map(([l], i) => {
+  const a = Math.PI/2 - i*2*Math.PI/actions.length;
+  return `<div class="b" data-i="${i}" style="left:${125+R*Math.cos(a)}px;top:${125-R*Math.sin(a)}px">${l}</div>`;
+}).join(''));
+const btns = [...menu.querySelectorAll('.b')];
+
+function log(msg){
+  const t = new Date(), s = t.toTimeString().slice(0,8)+'.'+String(t.getMilliseconds()).padStart(3,'0');
+  lines.push(s+'  '+msg); if (lines.length > 400) lines.shift();
+  logEl.textContent = lines.join('\n'); logEl.scrollTop = logEl.scrollHeight;
+}
+function show(){
+  $('kind').textContent = st.lastType ?? '–';
+  $('nTouch').textContent = st.nTouch; $('nMouse').textContent = st.nMouse; $('nMenu').textContent = st.nMenu;
+  $('compat').textContent = st.nTouch ? (st.compatSeen ? 'yes' : 'no') : '–';
+  $('ctx').textContent = st.ctx ? 'yes' : 'no';
+  $('drift').textContent = st.nTouch || st.nMouse ? Math.round(st.maxDrift)+' px' : '–';
+  const v = $('verdict'); v.className = '';
+  if (!st.nTouch && !st.nMouse) { v.textContent = 'Waiting for a press with your finger.'; return; }
+  if (!st.nTouch && st.lastType === 'mouse') {
+    v.textContent = 'Presses are arriving as mouse. If that was your finger on the screen, macOS turns touches into clicks, so HoldMenu should work as it is. If it was the trackpad, now try with your finger.';
+    v.className = 'good'; return;
+  }
+  const notes = [];
+  if (st.compatSeen) { notes.push('Touches arrive as touch, and macOS also sends click events: likely to work.'); v.className = 'good'; }
+  else { notes.push('Touches arrive as touch with no click events so far: HoldMenu would need changes to read touches.'); v.className = 'warn'; }
+  if (st.ctx) { notes.push('macOS fired its own long-press menu, so HoldMenu would need to get in first.'); v.className = 'warn'; }
+  if (st.maxDrift > 30) notes.push('Your finger drifted '+Math.round(st.maxDrift)+' px; the movement allowance should be raised.');
+  v.textContent = notes.join(' ');
+}
+
+function pick(x, y){
+  const dx = x - down.x, dy = down.y - y;
+  if (Math.hypot(dx, dy) < DEAD) return null;
+  const ang = Math.atan2(dy, dx); let best = 0, bd = 9;
+  actions.forEach((_, i) => { let d = Math.abs(ang - (Math.PI/2 - i*2*Math.PI/actions.length)) % (2*Math.PI); if (d > Math.PI) d = 2*Math.PI - d; if (d < bd) { bd = d; best = i; } });
+  return best;
+}
+function setSel(i){
+  if (i === sel) return; sel = i;
+  btns.forEach((b, j) => b.classList.toggle('on', j === i));
+  mc.textContent = i == null ? 'slide + lift' : actions[i][1];
+}
+function local(e){ const r = pad.getBoundingClientRect(); return {x: e.clientX - r.left, y: e.clientY - r.top}; }
+function close(){ menu.style.display = 'none'; ring.style.opacity = 0; open = false; setSel(null); clearTimeout(timer); timer = null; }
+
+pad.addEventListener('pointerdown', e => {
+  const p = local(e);
+  down = {x:p.x, y:p.y, id:e.pointerId, t:performance.now()};
+  st.lastType = e.pointerType; st.maxDrift = 0;
+  if (e.pointerType === 'touch') { st.nTouch++; st.compatWatch = performance.now(); } else st.nMouse++;
+  pad.setPointerCapture?.(e.pointerId);
+  ring.style.left = p.x+'px'; ring.style.top = p.y+'px'; ring.style.opacity = .9;
+  log(`press  as ${e.pointerType}  at ${Math.round(p.x)},${Math.round(p.y)}  size ${Math.round(e.width)}x${Math.round(e.height)}`);
+  timer = setTimeout(() => {
+    timer = null; open = true; st.nMenu++; ring.style.opacity = 0;
+    menu.style.left = down.x+'px'; menu.style.top = down.y+'px'; menu.style.display = 'block';
+    log('held 0.5 s: round menu opened'); show();
+  }, HOLD);
+  $('hint').style.opacity = 0; show();
+});
+pad.addEventListener('pointermove', e => {
+  if (!down || e.pointerId !== down.id) return;
+  const p = local(e), d = Math.hypot(p.x - down.x, p.y - down.y);
+  if (!open) {
+    st.maxDrift = Math.max(st.maxDrift, d);
+    if (timer && d > 30) { clearTimeout(timer); timer = null; ring.style.opacity = 0; log(`moved ${Math.round(d)} px before 0.5 s: treated as a drag`); show(); }
+  } else setSel(pick(p.x, p.y));
+});
+function end(e, how){
+  if (!down || e.pointerId !== down.id) return;
+  const held = Math.round(performance.now() - down.t);
+  if (open) { const p = local(e), i = pick(p.x, p.y); log(i == null ? `lifted near the centre after ${held} ms: cancelled` : `chose "${actions[i][1]}" after ${held} ms`); }
+  else log(`${how} after ${held} ms, drift ${Math.round(st.maxDrift)} px`);
+  close(); down = null; show();
+}
+pad.addEventListener('pointerup', e => end(e, 'lifted'));
+pad.addEventListener('pointercancel', e => { log('the system took over this touch (pointercancel): it may be using the hold itself'); end(e, 'cancelled'); });
+
+// Click events that follow a touch show macOS also sends mouse clicks for touches.
+['mousedown','mouseup','click'].forEach(t => pad.addEventListener(t, e => {
+  if (st.compatWatch && performance.now() - st.compatWatch < 2500 && e.sourceCapabilities?.firesTouchEvents !== false) {
+    if (st.lastType === 'touch' && !st.compatSeen) { st.compatSeen = true; show(); }
+    log(`${t} (click event) after the touch`);
+  }
+}));
+// A right-click / long-press menu from the system.
+pad.addEventListener('contextmenu', e => { e.preventDefault(); st.ctx = true; log('macOS sent a long-press / right-click menu event'); show(); });
+['touchstart','touchend'].forEach(t => pad.addEventListener(t, e => log(`${t} (${e.touches.length || e.changedTouches.length} finger)`), {passive:true}));
+['gesturestart'].forEach(t => pad.addEventListener(t, () => log('gesturestart (pinch or rotate)')));
+
+$('copy').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText(lines.join('\n')); $('copy').textContent = 'Copied'; }
+  catch { $('copy').textContent = 'Select the log to copy'; }
+  setTimeout(() => $('copy').textContent = 'Copy log', 1600);
+});
+$('clear').addEventListener('click', () => { lines = []; logEl.textContent = ''; Object.assign(st, {nTouch:0,nMouse:0,nMenu:0,ctx:false,lastType:null,compatSeen:false,compatWatch:0,maxDrift:0}); show(); });
+log('Ready. Hold still on the blue pad with your finger.');
+}
+</script>
+</body>
+</html>
