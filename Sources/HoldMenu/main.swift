@@ -1,5 +1,6 @@
 import AppKit
 import ApplicationServices
+import ServiceManagement
 
 // Touch logger prototype.
 // Logs every touch, mouse, scroll, and gesture event this app receives,
@@ -493,6 +494,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // MARK: Menu bar mode (installed app)
 
     func startMenuBarMode() {
+        // Only one copy at a time: two would both catch every hold.
+        let me = ProcessInfo.processInfo.processIdentifier
+        if let id = Bundle.main.bundleIdentifier,
+           NSRunningApplication.runningApplications(withBundleIdentifier: id).contains(where: { $0.processIdentifier != me }) {
+            writeLog("HoldMenu is already running; this copy quits")
+            NSApp.terminate(nil)
+            return
+        }
         writeLog("HoldMenu started from \(Bundle.main.bundlePath). Log: \(logPath)")
         MenuConfigStore.shared.ensureFile()
 
@@ -515,6 +524,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let mi = NSMenuItem(title: title, action: sel, keyEquivalent: "")
             mi.target = self
             menu.addItem(mi)
+        }
+        // Downloaded copies set "open at login" here; install.sh already adds a login item of its own.
+        if !FileManager.default.fileExists(atPath: NSHomeDirectory() + "/Library/LaunchAgents/com.phumzxter.HoldMenu.plist") {
+            menu.addItem(.separator())
+            let login = NSMenuItem(title: "Open at login", action: #selector(toggleLoginItem(_:)), keyEquivalent: "")
+            login.target = self
+            login.state = SMAppService.mainApp.status == .enabled ? .on : .off
+            menu.addItem(login)
         }
         menu.addItem(.separator())
         let quit = NSMenuItem(title: "Quit HoldMenu", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
@@ -576,6 +593,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc func showLog() {
         NSWorkspace.shared.open(URL(fileURLWithPath: logPath))
+    }
+
+    @objc func toggleLoginItem(_ sender: NSMenuItem) {
+        do {
+            if SMAppService.mainApp.status == .enabled {
+                try SMAppService.mainApp.unregister()
+            } else {
+                try SMAppService.mainApp.register()
+            }
+        } catch {
+            writeLog("Open at login could not be changed: \(error.localizedDescription)")
+            SMAppService.openSystemSettingsLoginItems()
+        }
+        sender.state = SMAppService.mainApp.status == .enabled ? .on : .off
+        writeLog("Open at login: \(sender.state == .on ? "on" : "off")")
     }
 
     @objc func takeScreenshot() {
