@@ -517,6 +517,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(.separator())
         for (title, sel) in [("Take screenshot…", #selector(takeScreenshot)),
                              ("Edit menus…", #selector(editMenusTapped)),
+                             ("Rebuild automatic menus", #selector(rebuildAutoMenus)),
                              ("Open test window", #selector(openTestWindow)),
                              ("Show log", #selector(showLog)),
                              ("Accessibility settings…", #selector(openAccessibilitySettings)),
@@ -745,6 +746,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         writeLog("[ui] opened \(url.path)")
     }
 
+    @objc func rebuildAutoMenus() {
+        AutoMenus.shared.rebuildAll()
+    }
+
     @objc func showPopupTapped() {
         touchView?.openPopupForTest()
     }
@@ -757,6 +762,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let m = monitor { NSEvent.removeMonitor(m) }
         if GlobalHold.shared.isRunning { GlobalHold.shared.stop() }
     }
+}
+
+// Test helper: `HoldMenu --auto-menu <app name or bundle id>` prints the menu HoldMenu would build
+// for a running app, without saving it. `--press "<Menu>" "<Item>" --in <app>` presses a menu item.
+let cliArgs = CommandLine.arguments
+func findRunningApp(_ q: String) -> NSRunningApplication? {
+    NSWorkspace.shared.runningApplications.first {
+        $0.bundleIdentifier?.lowercased() == q.lowercased() || $0.localizedName?.lowercased() == q.lowercased()
+    }
+}
+if let i = cliArgs.firstIndex(of: "--auto-menu"), i + 1 < cliArgs.count {
+    guard AXIsProcessTrusted() else { print("Accessibility is not allowed for this process."); exit(2) }
+    guard let target = findRunningApp(cliArgs[i + 1]) else { print("No running app called \(cliArgs[i + 1])"); exit(1) }
+    let start = Date()
+    let built = AutoMenus.build(pid: target.processIdentifier)
+    print("\(target.localizedName ?? "?") (\(target.bundleIdentifier ?? "?")), \(Int(Date().timeIntervalSince(start) * 1000)) ms")
+    for (n, a) in built.enumerated() {
+        let sc = a.key.map { ((a.modifiers ?? []).joined(separator: "+") + "+" + $0) } ?? "no shortcut"
+        print("  \(n + 1). [\(a.label)] \(a.name)  —  \(a.path.joined(separator: " > "))  (\(sc))")
+    }
+    exit(0)
+}
+if let i = cliArgs.firstIndex(of: "--press"), let j = cliArgs.firstIndex(of: "--in"), j + 1 < cliArgs.count, j > i + 2 {
+    guard let target = findRunningApp(cliArgs[j + 1]) else { print("No running app called \(cliArgs[j + 1])"); exit(1) }
+    let ok = AutoMenus.press(path: Array(cliArgs[(i + 1)..<j]), pid: target.processIdentifier)
+    print(ok ? "pressed" : "not found or disabled")
+    exit(ok ? 0 : 1)
 }
 
 let app = NSApplication.shared

@@ -34,17 +34,24 @@ struct AppConfig: Codable {
 
 struct MenuConfig: Codable {
     var holdSeconds: Double?
+    // Apps not listed here get a menu built from their own menu bar (see AutoMenu.swift).
+    // Set to false to use the "default" menu for them instead.
+    var autoMenus: Bool?
     var apps: [String: AppConfig]
 }
 
 // A ready-to-send action.
 struct MenuAction {
-    enum Kind { case key, screenshot }
+    // key: press a shortcut. screenshot: HoldMenu's own area screenshot.
+    // menuItem: press an item in the app's menu bar (menuPath), falling back to its shortcut.
+    enum Kind { case key, screenshot, menuItem }
     let label: String
     let name: String
     let keyCode: CGKeyCode
     let flags: CGEventFlags
     var kind: Kind = .key
+    var menuPath: [String] = []
+    var hasShortcut = true
 }
 
 let screenshotKey = "screenshot"
@@ -171,7 +178,7 @@ func defaultMenuConfig() -> MenuConfig {
         "com.microsoft.VSCode": "VS Code", "com.todesktop.230313mzl4w4u92": "Cursor", "dev.zed.Zed": "Zed",
     ]
     for (id, name) in editors { apps[id] = AppConfig(name: name, enabled: true, actions: editorMenu) }
-    return MenuConfig(holdSeconds: 0.5, apps: apps)
+    return MenuConfig(holdSeconds: 0.5, autoMenus: true, apps: apps)
 }
 
 // MARK: - Store
@@ -231,6 +238,25 @@ final class MenuConfigStore {
         let c = config()
         if let id = bundleID, let app = c.apps[id] { return app }
         return c.apps["default"] ?? AppConfig(name: "Any other app", enabled: true, actions: generalMenu)
+    }
+
+    var autoMenusOn: Bool { config().autoMenus ?? true }
+
+    // True when menus.json (or the built-in list) has a menu just for this app.
+    func hasOwnMenu(_ bundleID: String?) -> Bool {
+        guard let id = bundleID else { return false }
+        return config().apps[id]?.actions != nil
+    }
+
+    // The menu for an app: its own menu if it has one, else one built from its menu bar,
+    // else the "default" menu.
+    func actions(for app: NSRunningApplication?) -> [MenuAction] {
+        let id = app?.bundleIdentifier
+        if !hasOwnMenu(id), autoMenusOn, let app = app,
+           let auto = AutoMenus.shared.actions(for: app), auto.count >= 2 {
+            return auto
+        }
+        return actions(for: id)
     }
 
     // Turns an app's configured actions into ready-to-send ones (2 to 8, unknown keys skipped).

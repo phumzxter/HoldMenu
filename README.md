@@ -63,7 +63,19 @@ Built-in menus:
 | DaVinci Resolve | Play/Stop, Split clip, Redo, Undo, Selection mode, Blade mode, Screenshot |
 | Editors: VS Code, Cursor, Zed | Command palette, Save, Toggle terminal, Undo, Find, Quick open, Screenshot |
 | Finder | New tab, Next tab, Forward, New folder, Back, Previous tab, Screenshot |
-| Any other app, including the Claude app | Copy, Paste, Find, Undo, Redo, Select all, Screenshot |
+| Any other app | Built automatically from the app's own menu bar (see below), plus Screenshot |
+| Apps whose menu bar can't be read yet | Copy, Paste, Find, Undo, Redo, Select all, Screenshot |
+
+### Automatic menus for every other app
+
+Apps without a menu of their own get one built from their menu bar. For example, the Claude app gets New Session, Open File, Undo, Redo, Reload, Back and Search, and TextEdit gets New, Open, Save, Duplicate, Undo, Redo and Find.
+
+- **Which commands:** HoldMenu prefers commands that have a keyboard shortcut and commands from the app's own menus, such as Clip, Image or Track. It skips Copy and Paste (they work everywhere already), app housekeeping (Quit, Settings, Print, Window) and anything that throws things away (Delete, Trash, Clear, Reset).
+- **Ready before you hold:** each menu is built in the background the first time the app comes to the front, in about 0.1–0.5 s. Until then you get the everyday menu above.
+- **Positions never change:** a menu is saved to `~/Library/Application Support/HoldMenu/auto-menus.json` and stays the same from then on, so each action keeps its direction. **Rebuild automatic menus** in the ◎ menu starts over, for example after an app update.
+- **Commands without a shortcut work too:** HoldMenu presses the real menu item. If its title has changed (Undo Typing becomes Undo Paste), it finds it by its first word, or sends the shortcut.
+- **Your menus win:** add an app to menus.json to use your own actions instead. Set `"autoMenus": false` at the top of menus.json to use the everyday menu for every unlisted app.
+- **Check what an app would get**, without saving anything: `.build/debug/HoldMenu --auto-menu "App Name"`.
 
 The browser menu matches the web test: up opens a tab, down closes it, left and right switch tabs, the top corners go back and forward. Reload is still Cmd+R.
 
@@ -89,8 +101,6 @@ To add an app, add an entry keyed by its bundle ID. To find an app's bundle ID, 
 - **Hold time:** `holdSeconds` at the top of the file sets how long to hold, from 0.2 to 2 seconds.
 
 If the file has a mistake, the built-in menus are used and the log says what's wrong.
-- **Normal clicks still work.** A press is held back for up to 0.5 s. If you let go or drag before then, the click or drag is replayed to the app unchanged.
-- **Test window.** It shows touch dots, a hold ring, two-finger swipe tab switching, and a log of every touch, click, and gesture. The log is also written to `~/touch-log.txt`.
 
 ## Run it for development
 
@@ -113,6 +123,7 @@ The installed app asks for Accessibility itself. When running with `swift run`, 
 
 - `Sources/HoldMenu/GlobalHold.swift` contains the event tap that holds back presses, detects a still hold, and shows the floating round menu. It picks the action by slide direction and sends the shortcut to the front app.
 - `Sources/HoldMenu/MenuConfig.swift` contains the per-app menus and reads `menus.json`.
+- `Sources/HoldMenu/AutoMenu.swift` builds automatic menus from an app's menu bar (Accessibility API), saves them, and presses the chosen menu item.
 - `Sources/HoldMenu/Screenshot.swift` contains the area screenshot: the dimmed overlay with shape buttons, the shape-locked drag, and the capture (macOS `screencapture`).
 - `Sources/HoldMenu/main.swift` contains the menu bar icon (installed app) and the test window: touch logging, hold ring, in-window round pop-up, and two-finger swipe to switch tabs.
 - `install.sh` builds a release copy, wraps it in `HoldMenu.app`, signs it on your Mac (no Apple developer account needed), copies it to Applications, and adds a login item (`~/Library/LaunchAgents/com.phumzxter.HoldMenu.plist`). The log goes to `~/Library/Logs/HoldMenu.log`.

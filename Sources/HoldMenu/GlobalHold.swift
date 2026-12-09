@@ -18,7 +18,7 @@ private func globalTapCallback(proxy: CGEventTapProxy, type: CGEventType,
 }
 
 // System UI where a long press already means something (Dock menus, menu bar, Control Center): left alone.
-private let systemUIBundleIDs: Set<String> = [
+let systemUIBundleIDs: Set<String> = [
     "com.apple.dock", "com.apple.systemuiserver", "com.apple.controlcenter",
     "com.apple.notificationcenterui", "com.apple.Spotlight", "com.apple.WindowManager",
 ]
@@ -68,9 +68,14 @@ class RoundMenuDrawView: NSView {
 
         // Fewer buttons get a little more room; eight still fit.
         let s = actions.count > 6 ? Self.buttonSize - 10 : Self.buttonSize
+        let para = NSMutableParagraphStyle()
+        para.alignment = .center
+        para.lineBreakMode = .byWordWrapping
+        para.maximumLineHeight = 12
         let attrs: [NSAttributedString.Key: Any] = [
             .foregroundColor: NSColor.white,
-            .font: NSFont.systemFont(ofSize: actions.count > 6 ? 10 : 11, weight: .semibold)
+            .font: NSFont.systemFont(ofSize: actions.count > 6 ? 10 : 11, weight: .semibold),
+            .paragraphStyle: para,
         ]
         for (i, action) in actions.enumerated() {
             let c = buttonCenter(i)
@@ -79,9 +84,13 @@ class RoundMenuDrawView: NSView {
             let grow: CGFloat = selected ? 6 : 0   // the selected button grows a little
             NSBezierPath(ovalIn: NSRect(x: c.x - s / 2 - grow / 2, y: c.y - s / 2 - grow / 2,
                                         width: s + grow, height: s + grow)).fill()
+            // Up to two lines, centred in the button.
             let text = action.label as NSString
-            let size = text.size(withAttributes: attrs)
-            text.draw(at: NSPoint(x: c.x - size.width / 2, y: c.y - size.height / 2), withAttributes: attrs)
+            let w = s - 6
+            let box = text.boundingRect(with: NSSize(width: w, height: 40), options: [.usesLineFragmentOrigin],
+                                        attributes: attrs)
+            text.draw(with: NSRect(x: c.x - w / 2, y: c.y - ceil(box.height) / 2, width: w, height: ceil(box.height)),
+                      options: [.usesLineFragmentOrigin], attributes: attrs)
         }
 
         // Centre: the selected action's name, or the app's name and a hint.
@@ -152,6 +161,7 @@ final class GlobalHold {
         CGEvent.tapEnable(tap: t, enable: true)
         tap = t
         source = src
+        AutoMenus.shared.startWatching()
         writeLog("[global-hold] ON: press and hold still in any app. Menus: \(MenuConfigStore.shared.url.path)")
         return true
     }
@@ -195,6 +205,7 @@ final class GlobalHold {
             if let id = id, systemUIBundleIDs.contains(id) { return pass }
             if MenuConfigStore.shared.appConfig(for: id).enabled == false { return pass }
             targetApp = app
+            if let app = app { AutoMenus.shared.prepare(app) }   // no-op when already built
             pendingDown = event.copy()
             downPoint = event.location
             startTimer()
@@ -288,7 +299,7 @@ final class GlobalHold {
 
     private func openMenu(at p: CGPoint) {
         let id = targetApp?.bundleIdentifier
-        actions = MenuConfigStore.shared.actions(for: id)
+        actions = MenuConfigStore.shared.actions(for: targetApp)
         let appName = MenuConfigStore.shared.appConfig(for: id).name.flatMap { $0 == "Any other app" ? nil : $0 }
             ?? targetApp?.localizedName ?? ""
         let c = toCocoa(p)
@@ -382,13 +393,29 @@ final class GlobalHold {
         }
         let app = targetApp
         // The app under the finger may not be in front (the press never reached it), so bring it forward first.
-        if let app = app, !app.isActive {
-            app.activate()
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+        let needsActivate = app.map { !$0.isActive } ?? false
+        if needsActivate { app?.activate() }
+        let delay: TimeInterval = needsActivate ? 0.15 : 0
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+            if action.kind == .menuItem, let pid = app?.processIdentifier {
+                // Press the real menu item; if it can't be found, fall back to its shortcut.
+                DispatchQueue.global(qos: .userInitiated).async {
+                    let ok = AutoMenus.press(path: action.menuPath, pid: pid)
+                    DispatchQueue.main.async {
+                        if ok {
+                            writeLog("[global-hold] pressed menu item \(action.menuPath.joined(separator: " > "))")
+                        } else if action.hasShortcut {
+                            writeLog("[global-hold] menu item not found, sending its shortcut instead")
+                            postKey(action.keyCode, flags: action.flags)
+                        } else {
+                            writeLog("[global-hold] menu item \(action.menuPath.joined(separator: " > ")) not available right now")
+                            NSSound.beep()
+                        }
+                    }
+                }
+            } else {
                 postKey(action.keyCode, flags: action.flags)
             }
-        } else {
-            postKey(action.keyCode, flags: action.flags)
         }
         writeLog("[global-hold] \(action.name) -> \(app?.localizedName ?? "front app")")
     }
