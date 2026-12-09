@@ -784,6 +784,25 @@ if let i = cliArgs.firstIndex(of: "--auto-menu"), i + 1 < cliArgs.count {
     }
     exit(0)
 }
+// `HoldMenu --render-menu out.png [bundle id]` draws the menu (outer ring showing) to an image, for checking the layout.
+if let i = cliArgs.firstIndex(of: "--render-menu"), i + 1 < cliArgs.count {
+    let id = i + 2 < cliArgs.count ? cliArgs[i + 2] : "com.apple.Safari"
+    let app = NSWorkspace.shared.runningApplications.first { $0.bundleIdentifier == id }
+    let d = RoundMenuDrawView.fullDiameter
+    let v = RoundMenuDrawView(frame: NSRect(x: 0, y: 0, width: d, height: d))
+    v.actions = app.map { MenuConfigStore.shared.actions(for: $0) } ?? MenuConfigStore.shared.actions(for: id)
+    v.outer = app.map { MenuConfigStore.shared.outerActions(for: $0) }
+        ?? MenuConfigStore.shared.outerActions(forID: id)
+    v.appName = MenuConfigStore.shared.appConfig(for: id).name ?? id
+    v.outerReveal = 1
+    v.outerHighlighted = 1
+    guard let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { exit(1) }
+    rep.size = v.bounds.size
+    v.cacheDisplay(in: v.bounds, to: rep)
+    try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: cliArgs[i + 1]))
+    print("wrote \(cliArgs[i + 1])")
+    exit(0)
+}
 if let i = cliArgs.firstIndex(of: "--press"), let j = cliArgs.firstIndex(of: "--in"), j + 1 < cliArgs.count, j > i + 2 {
     guard let target = findRunningApp(cliArgs[j + 1]) else { print("No running app called \(cliArgs[j + 1])"); exit(1) }
     let ok = AutoMenus.press(path: Array(cliArgs[(i + 1)..<j]), pid: target.processIdentifier)

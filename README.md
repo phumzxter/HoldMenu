@@ -42,7 +42,9 @@ Then try it: in Safari, press and hold still for half a second, slide towards a 
 
 ## What it does
 
-- **Hold menu in any app (Global mode).** Press and hold still for 0.5 s, and a round menu appears. Slide towards a button (you don't have to land on it exactly), then lift to run it. Lifting near where you started cancels.
+- **Hold menu in any app (Global mode).** Press and hold still for 0.5 s until you feel a tick, and a round menu appears. Slide towards a button (you don't have to land on it exactly), then lift to run it. Lifting near where you started cancels.
+  - **Flick:** once you know where an action is, don't wait for the menu. Hold until the tick, then flick straight towards the action and lift. It runs without the menu drawing, and a small blue label shows what ran. A flick is a hold followed by a quick slide, so ordinary drags (which start moving before the tick) are not affected.
+  - **Outer ring:** slide further out, past the inner buttons, and a second ring of up to 8 actions fades in, such as Reload, Zoom and shaped screenshots in a browser, or Mark in, Mark out and J/K/L playback in DaVinci Resolve. Long flicks reach it too. Faint dots outside the menu show it's there.
   - Each app gets its own menu, picked by the window under your finger. You can edit every menu (see below).
   - A light trackpad tick plays as the selection moves, and the action's name shows in the centre.
   - The Dock, menu bar and Control Center are left alone, so their own long-press menus still work.
@@ -64,12 +66,15 @@ Built-in menus:
 | Editors: VS Code, Cursor, Zed | Command palette, Save, Toggle terminal, Undo, Find, Quick open, Screenshot |
 | Finder | New tab, Next tab, Forward, New folder, Back, Previous tab, Screenshot |
 | Any other app | Built automatically from the app's own menu bar (see below), plus Screenshot |
+
+Every built-in menu also has an outer ring. For example, the browser's is Address bar, Reload, Zoom in, New private window, Find, Screenshot 9:16, Zoom out and Screenshot 1:1, lined up with the inner buttons they relate to.
 | Apps whose menu bar can't be read yet | Copy, Paste, Find, Undo, Redo, Select all, Screenshot |
 
 ### Automatic menus for every other app
 
 Apps without a menu of their own get one built from their menu bar. For example, the Claude app gets New Session, Open File, Undo, Redo, Reload, Back and Search, and TextEdit gets New, Open, Save, Duplicate, Undo, Redo and Find.
 
+- **Two rings:** the 7 best commands go on the inner ring and the next 8 on the outer ring. Menus saved before the outer ring existed keep their inner ring exactly as it was and get an outer ring added.
 - **Which commands:** HoldMenu prefers commands that have a keyboard shortcut and commands from the app's own menus, such as Clip, Image or Track. It skips Copy and Paste (they work everywhere already), app housekeeping (Quit, Settings, Print, Window) and anything that throws things away (Delete, Trash, Clear, Reset).
 - **Ready before you hold:** each menu is built in the background the first time the app comes to the front, in about 0.1–0.5 s. Until then you get the everyday menu above.
 - **Positions never change:** a menu is saved to `~/Library/Application Support/HoldMenu/auto-menus.json` and stays the same from then on, so each action keeps its direction. **Rebuild automatic menus** in the ◎ menu starts over, for example after an app update.
@@ -95,7 +100,9 @@ To add an app, add an entry keyed by its bundle ID. To find an app's bundle ID, 
 - **Actions:** 2 to 8 per app, placed clockwise from the top.
 - **Keys:** `a`–`z`, `0`–`9`, `[ ] - = ; ' , . / \ \``, `space`, `return`, `tab`, `escape`, `delete`, `forwarddelete`, the arrow keys, `home`, `end`, `pageup`, `pagedown`, `f1`–`f12`.
 - **Modifiers:** `cmd`, `shift`, `option`, `ctrl`.
-- **Screenshot:** use `"key": "screenshot"` (no modifiers) to put the area screenshot in any app's menu.
+- **Screenshot:** use `"key": "screenshot"` (no modifiers) to put the area screenshot in any app's menu, or `"key": "screenshot:9:16"` to start with that shape picked (any of Free, 1:1, 4:3, 3:2, 16:9, 9:16, 4:5).
+- **Outer ring:** add `"more": [ ... ]` next to `"actions"`, with up to 8 actions in the same format, placed clockwise from the top. An app with no `more` list uses the built-in one for that app, or the `default` entry's.
+- **Flick:** set `"flick": false` at the top of the file to always draw the menu straight after the tick.
 - **Getting new built-in menus:** your menus.json wins over the built-in ones. To pick up new defaults after an update, rename or delete menus.json; it's recreated on your next hold.
 - **Turning it off:** set `"enabled": false` for an app where press-and-hold already means something, such as dragging clips in an editor.
 - **Hold time:** `holdSeconds` at the top of the file sets how long to hold, from 0.2 to 2 seconds.

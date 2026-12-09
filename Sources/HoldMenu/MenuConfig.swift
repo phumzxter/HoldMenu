@@ -15,7 +15,9 @@ import AppKit
 //   }
 // Keys: a-z, 0-9, [ ] - = ; ' , . / \ `, space, return, tab, escape, delete, forwarddelete,
 //       left, right, up, down, home, end, pageup, pagedown, f1-f12.
-// Special: "key": "screenshot" opens HoldMenu's area screenshot (pick 1:1, 16:9 ... and drag).
+// Special: "key": "screenshot" opens HoldMenu's area screenshot (pick 1:1, 16:9 ... and drag);
+//          "key": "screenshot:9:16" opens it with that shape already picked.
+// "more": a second list of up to 8 actions for the outer ring (slide further out to reach them).
 // Modifiers: cmd, shift, option (or alt), ctrl (or control). Leave modifiers out for a plain key.
 // 2 to 8 actions per app; they are placed clockwise starting at the top.
 
@@ -30,6 +32,7 @@ struct AppConfig: Codable {
     var name: String?
     var enabled: Bool?
     var actions: [ActionConfig]?
+    var more: [ActionConfig]?   // the outer ring: slide further out to reach these (up to 8)
 }
 
 struct MenuConfig: Codable {
@@ -37,6 +40,8 @@ struct MenuConfig: Codable {
     // Apps not listed here get a menu built from their own menu bar (see AutoMenu.swift).
     // Set to false to use the "default" menu for them instead.
     var autoMenus: Bool?
+    // Flick: once you feel the tick, slide straight away and the action runs without the menu drawing.
+    var flick: Bool?
     var apps: [String: AppConfig]
 }
 
@@ -52,6 +57,7 @@ struct MenuAction {
     var kind: Kind = .key
     var menuPath: [String] = []
     var hasShortcut = true
+    var shotRatio: String?      // screenshot with this shape already picked ("1:1", "9:16" ...)
 }
 
 let screenshotKey = "screenshot"
@@ -91,6 +97,7 @@ private func act(_ label: String, _ name: String, _ key: String, _ mods: [String
 }
 
 private let shotAction = act("Shot", "Screenshot", screenshotKey)
+private func shot(_ ratio: String) -> ActionConfig { act("Shot \(ratio)", "Screenshot \(ratio)", "\(screenshotKey):\(ratio)") }
 
 // Clockwise from the top. Up: new tab, down: close, left/right: switch tabs,
 // top corners: back/forward, bottom corners: screenshot/reopen.
@@ -156,29 +163,96 @@ private let generalMenu: [ActionConfig] = [
     shotAction,
 ]
 
+// Outer rings, clockwise from the top, lined up with the inner ring's directions where it helps.
+private let browserMore: [ActionConfig] = [
+    act("Address", "Address bar", "l", ["cmd"]),
+    act("Reload", "Reload", "r", ["cmd"]),
+    act("Zoom +", "Zoom in", "=", ["cmd"]),
+    act("Private", "New private window", "n", ["cmd", "shift"]),
+    act("Find", "Find on page", "f", ["cmd"]),
+    shot("9:16"),
+    act("Zoom −", "Zoom out", "-", ["cmd"]),
+    shot("1:1"),
+]
+
+private let finderMore: [ActionConfig] = [
+    act("Window", "New window", "n", ["cmd"]),
+    act("Info", "Get info", "i", ["cmd"]),
+    act("Preview", "Quick Look", "space"),
+    act("Hidden", "Show hidden files", ".", ["cmd", "shift"]),
+    act("Copy path", "Copy path", "c", ["cmd", "option"]),
+    shot("1:1"),
+    act("Home", "Home folder", "h", ["cmd", "shift"]),
+    act("Downloads", "Downloads", "l", ["cmd", "option"]),
+]
+
+private let terminalMore: [ActionConfig] = [
+    act("Search", "Search history (Ctrl+R)", "r", ["ctrl"]),
+    act("Complete", "Complete (Tab)", "tab"),
+    act("Text +", "Bigger text", "=", ["cmd"]),
+    act("Window", "New window", "n", ["cmd"]),
+    act("Clear", "Clear screen (Cmd+K)", "k", ["cmd"]),
+    shot("9:16"),
+    act("Text −", "Smaller text", "-", ["cmd"]),
+    shot("1:1"),
+]
+
+private let editorMore: [ActionConfig] = [
+    act("Sidebar", "Toggle sidebar", "b", ["cmd"]),
+    act("Comment", "Toggle comment", "/", ["cmd"]),
+    act("Redo", "Redo", "z", ["cmd", "shift"]),
+    act("Find all", "Find in files", "f", ["cmd", "shift"]),
+    act("Go to line", "Go to line", "g", ["ctrl"]),
+    shot("16:9"),
+    act("Close tab", "Close tab", "w", ["cmd"]),
+    shot("1:1"),
+]
+
+private let resolveMore: [ActionConfig] = [
+    act("Mark in", "Mark in (I)", "i"),
+    act("Mark out", "Mark out (O)", "o"),
+    act("Play ▶▶", "Play forward (L)", "l"),
+    act("Snap", "Toggle snapping (N)", "n"),
+    act("Stop", "Stop (K)", "k"),
+    shot("16:9"),
+    act("◀◀ Play", "Play reverse (J)", "j"),
+    act("Zoom fit", "Zoom to fit (Shift+Z)", "z", ["shift"]),
+]
+
+private let generalMore: [ActionConfig] = [
+    act("New", "New", "n", ["cmd"]),
+    act("Open", "Open", "o", ["cmd"]),
+    act("Zoom +", "Zoom in", "=", ["cmd"]),
+    act("Save", "Save", "s", ["cmd"]),
+    act("Close", "Close window", "w", ["cmd"]),
+    shot("9:16"),
+    act("Zoom −", "Zoom out", "-", ["cmd"]),
+    shot("1:1"),
+]
+
 func defaultMenuConfig() -> MenuConfig {
     var apps: [String: AppConfig] = [
-        "default": AppConfig(name: "Any other app", enabled: true, actions: generalMenu),
-        "com.apple.finder": AppConfig(name: "Finder", enabled: true, actions: finderMenu),
-        "com.blackmagic-design.DaVinciResolve": AppConfig(name: "DaVinci Resolve", enabled: true, actions: resolveMenu),
-        "com.blackmagic-design.DaVinciResolveLite": AppConfig(name: "DaVinci Resolve", enabled: true, actions: resolveMenu),
+        "default": AppConfig(name: "Any other app", enabled: true, actions: generalMenu, more: generalMore),
+        "com.apple.finder": AppConfig(name: "Finder", enabled: true, actions: finderMenu, more: finderMore),
+        "com.blackmagic-design.DaVinciResolve": AppConfig(name: "DaVinci Resolve", enabled: true, actions: resolveMenu, more: resolveMore),
+        "com.blackmagic-design.DaVinciResolveLite": AppConfig(name: "DaVinci Resolve", enabled: true, actions: resolveMenu, more: resolveMore),
     ]
     let browsers = [
         "com.apple.Safari": "Safari", "com.google.Chrome": "Chrome", "company.thebrowser.Browser": "Arc",
         "org.mozilla.firefox": "Firefox", "com.microsoft.edgemac": "Edge", "com.brave.Browser": "Brave",
         "com.ardia.browser": "Ardia",
     ]
-    for (id, name) in browsers { apps[id] = AppConfig(name: name, enabled: true, actions: browserMenu) }
+    for (id, name) in browsers { apps[id] = AppConfig(name: name, enabled: true, actions: browserMenu, more: browserMore) }
     let terminals = [
         "com.apple.Terminal": "Terminal", "com.googlecode.iterm2": "iTerm2", "com.mitchellh.ghostty": "Ghostty",
         "dev.warp.Warp-Stable": "Warp", "net.kovidgoyal.kitty": "kitty",
     ]
-    for (id, name) in terminals { apps[id] = AppConfig(name: name, enabled: true, actions: terminalMenu) }
+    for (id, name) in terminals { apps[id] = AppConfig(name: name, enabled: true, actions: terminalMenu, more: terminalMore) }
     let editors = [
         "com.microsoft.VSCode": "VS Code", "com.todesktop.230313mzl4w4u92": "Cursor", "dev.zed.Zed": "Zed",
     ]
-    for (id, name) in editors { apps[id] = AppConfig(name: name, enabled: true, actions: editorMenu) }
-    return MenuConfig(holdSeconds: 0.5, autoMenus: true, apps: apps)
+    for (id, name) in editors { apps[id] = AppConfig(name: name, enabled: true, actions: editorMenu, more: editorMore) }
+    return MenuConfig(holdSeconds: 0.5, autoMenus: true, flick: true, apps: apps)
 }
 
 // MARK: - Store
@@ -241,6 +315,26 @@ final class MenuConfigStore {
     }
 
     var autoMenusOn: Bool { config().autoMenus ?? true }
+    var flickOn: Bool { config().flick ?? true }
+
+    // The outer ring for an app. Menus saved before the outer ring existed have no "more" list:
+    // they get the built-in one for that app, or the everyday one.
+    func outerActions(for app: NSRunningApplication?) -> [MenuAction] {
+        let id = app?.bundleIdentifier
+        if !hasOwnMenu(id), autoMenusOn, let app = app, let auto = AutoMenus.shared.outerActions(for: app), !auto.isEmpty {
+            return auto
+        }
+        return outerActions(forID: id)
+    }
+
+    func outerActions(forID id: String?) -> [MenuAction] {
+        let builtIn = defaultMenuConfig().apps
+        let list = appConfig(for: id).more
+            ?? (id.flatMap { builtIn[$0]?.more })
+            ?? config().apps["default"]?.more
+            ?? generalMore
+        return Self.resolve(list)
+    }
 
     // True when menus.json (or the built-in list) has a menu just for this app.
     func hasOwnMenu(_ bundleID: String?) -> Bool {
@@ -270,11 +364,13 @@ final class MenuConfigStore {
         return out
     }
 
-    private static func resolve(_ list: [ActionConfig]) -> [MenuAction] {
+    static func resolve(_ list: [ActionConfig]) -> [MenuAction] {
         var out: [MenuAction] = []
         for a in list.prefix(8) {
-            if a.key.lowercased() == screenshotKey {
-                out.append(MenuAction(label: a.label, name: a.name, keyCode: 0, flags: [], kind: .screenshot))
+            let k = a.key.lowercased()
+            if k == screenshotKey || k.hasPrefix(screenshotKey + ":") {
+                let ratio = k.hasPrefix(screenshotKey + ":") ? String(k.dropFirst(screenshotKey.count + 1)) : nil
+                out.append(MenuAction(label: a.label, name: a.name, keyCode: 0, flags: [], kind: .screenshot, shotRatio: ratio))
                 continue
             }
             guard let code = keyCodeTable[a.key.lowercased()] else {

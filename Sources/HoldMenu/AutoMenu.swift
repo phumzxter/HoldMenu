@@ -22,7 +22,8 @@ struct AutoAction: Codable {
 struct AutoEntry: Codable {
     var name: String
     var built: Date
-    var actions: [AutoAction]
+    var actions: [AutoAction]   // the first 7 are the inner ring, the rest (up to 8) the outer ring
+    var hasOuter: Bool?         // false/missing: saved before the outer ring existed
 }
 
 final class AutoMenus {
@@ -62,7 +63,7 @@ final class AutoMenus {
 
     // Starts building this app's menu in the background if it isn't saved yet.
     func prepare(_ app: NSRunningApplication) {
-        guard let id = app.bundleIdentifier, entries[id] == nil, !building.contains(id),
+        guard let id = app.bundleIdentifier, entries[id]?.hasOuter != true, !building.contains(id),
               app.activationPolicy == .regular,
               !MenuConfigStore.shared.hasOwnMenu(id), MenuConfigStore.shared.autoMenusOn,
               !systemUIBundleIDs.contains(id), id != Bundle.main.bundleIdentifier,
@@ -83,9 +84,18 @@ final class AutoMenus {
                     writeLog("[auto-menu] \(name): menu bar not readable yet (\(ms) ms), will try again later")
                     return
                 }
-                self.entries[id] = AutoEntry(name: name, built: Date(), actions: actions)
+                if let old = self.entries[id] {
+                    // Saved before the outer ring: keep the inner ring exactly as it was, add an outer ring.
+                    let inner = Array(old.actions.prefix(7))
+                    let taken = Set(inner.map { $0.name })
+                    let outer = actions.filter { !taken.contains($0.name) }.prefix(8)
+                    self.entries[id] = AutoEntry(name: name, built: old.built, actions: inner + outer, hasOuter: true)
+                    writeLog("[auto-menu] added an outer ring for \(name): " + outer.map { $0.name }.joined(separator: ", "))
+                } else {
+                    self.entries[id] = AutoEntry(name: name, built: Date(), actions: actions, hasOuter: true)
+                    writeLog("[auto-menu] built for \(name) in \(ms) ms: " + actions.map { $0.name }.joined(separator: ", "))
+                }
                 self.save()
-                writeLog("[auto-menu] built for \(name) in \(ms) ms: " + actions.map { $0.name }.joined(separator: ", "))
             }
         }
     }
@@ -97,13 +107,21 @@ final class AutoMenus {
             prepare(app)
             return nil
         }
-        var out: [MenuAction] = entry.actions.prefix(7).map { a in
-            let code = a.key.flatMap { keyCodeTable[$0] }
-            return MenuAction(label: a.label, name: a.name, keyCode: code ?? 0, flags: eventFlags(a.modifiers),
-                              kind: .menuItem, menuPath: a.path, hasShortcut: code != nil)
-        }
+        var out = entry.actions.prefix(7).map(Self.ready)
         out.append(MenuAction(label: "Shot", name: "Screenshot", keyCode: 0, flags: [], kind: .screenshot))
         return out
+    }
+
+    // The outer ring of the saved menu (may be empty).
+    func outerActions(for app: NSRunningApplication) -> [MenuAction]? {
+        guard let id = app.bundleIdentifier, let entry = entries[id] else { return nil }
+        return entry.actions.dropFirst(7).prefix(8).map(Self.ready)
+    }
+
+    private static func ready(_ a: AutoAction) -> MenuAction {
+        let code = a.key.flatMap { keyCodeTable[$0] }
+        return MenuAction(label: a.label, name: a.name, keyCode: code ?? 0, flags: eventFlags(a.modifiers),
+                          kind: .menuItem, menuPath: a.path, hasShortcut: code != nil)
     }
 
     func rebuildAll() {
@@ -210,11 +228,13 @@ final class AutoMenus {
             firstWords[first, default: 0] += 1
             if c.key != nil { seenKeys.insert(k) }
             picked.append(c)
-            if picked.count == 7 { break }
+            if picked.count == 15 { break }
         }
-        // Place them in menu-bar order so related commands sit next to each other around the ring.
-        picked.sort { $0.order < $1.order }
-        return picked.map { c in
+        // The best 7 make the inner ring, the next 8 the outer ring. Within each ring, menu-bar order,
+        // so related commands sit next to each other.
+        let inner = picked.prefix(7).sorted { $0.order < $1.order }
+        let outer = picked.dropFirst(7).sorted { $0.order < $1.order }
+        return (inner + outer).map { c in
             AutoAction(label: shortLabel(c.title), name: String(c.title.prefix(28)), path: c.path,
                        key: c.key, modifiers: c.modifiers.isEmpty ? nil : c.modifiers)
         }

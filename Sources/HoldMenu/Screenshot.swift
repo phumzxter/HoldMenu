@@ -147,7 +147,8 @@ final class Screenshotter {
     var isActive: Bool { window != nil }
 
     // Starts on the screen containing `point` (Cocoa coordinates), or the main screen.
-    func begin(at point: NSPoint? = nil) {
+    // `ratio` ("1:1", "9:16" ...) picks that shape up front; otherwise the last shape used.
+    func begin(at point: NSPoint? = nil, ratio: String? = nil) {
         guard window == nil else { return }
         if !CGPreflightScreenCaptureAccess() {
             writeLog("[shot] asking for Screen Recording permission (needed to capture other apps' windows)")
@@ -163,7 +164,11 @@ final class Screenshotter {
         w.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         w.setFrame(screen.frame, display: false)
         let v = ShotView(frame: NSRect(origin: .zero, size: screen.frame.size))
-        v.ratioIndex = min(UserDefaults.standard.integer(forKey: "shotRatio"), shotRatios.count - 1)
+        if let r = ratio, let i = shotRatios.firstIndex(where: { $0.label.lowercased() == r.lowercased() }) {
+            v.ratioIndex = i
+        } else {
+            v.ratioIndex = min(UserDefaults.standard.integer(forKey: "shotRatio"), shotRatios.count - 1)
+        }
         v.onCancel = { [weak self] in self?.finish(); writeLog("[shot] cancelled") }
         v.onDone = { [weak self, weak w, weak v] r in
             guard let self = self, let w = w, let v = v else { return }
