@@ -259,12 +259,12 @@ function drawChips(){
   $('chips').innerHTML = RATIOS.map(([l], i) => `<span class="chip${i === shot.r ? ' on' : ''}" data-r="${i}">${l}</span>`).join('')
     + '<span class="chip x" data-r="x">✕</span>';
 }
-let h2c = null;   // the page-to-picture library, loaded the first time it's needed
+let h2c = null;   // the page-to-picture library (the browser draws the page itself), loaded the first time it's needed
 function loadH2C(){
   if (!h2c) h2c = new Promise((ok, fail) => {
-    if (window.html2canvas) return ok();
+    if (window.htmlToImage) return ok();
     const s = document.createElement('script');
-    s.src = 'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js';
+    s.src = 'https://cdn.jsdelivr.net/npm/html-to-image@1.11.11/dist/html-to-image.js';
     s.onload = ok; s.onerror = () => { h2c = null; fail(); };
     document.head.appendChild(s);
   });
@@ -311,8 +311,8 @@ async function shotUp(e){
   try {
     await loadH2C();
     const scale = Math.min(window.devicePixelRatio || 1, 2);
-    const full = await window.html2canvas(pad, {backgroundColor: null, scale, logging: false,
-      ignoreElements: el => ['shot','flash','thumb','toast','ring','menu'].includes(el.id)});
+    const full = await window.htmlToImage.toCanvas(pad, {pixelRatio: scale,
+      filter: n => !['shot','flash','thumb','toast','ring','menu'].includes(n.id)});
     const c = document.createElement('canvas');
     c.width = Math.round(r.w * scale); c.height = Math.round(r.h * scale);
     c.getContext('2d').drawImage(full, r.x * scale, r.y * scale, r.w * scale, r.h * scale, 0, 0, c.width, c.height);
