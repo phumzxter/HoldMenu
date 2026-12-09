@@ -4,6 +4,10 @@ A press-and-hold round menu for macOS. Hold still anywhere for half a second, an
 
 It's a prototype for touchscreen Macs, such as the MacBook Pro with PROLED XDR Display. The aim is to make the touchscreen do more than scroll. It also works today with a trackpad.
 
+## Try it first, with nothing to install
+
+Open **https://phumzxter.github.io/HoldMenu/** in Safari on a touchscreen Mac (for example a display model in a store). Press and hold the blue pad with your finger. The round menu opens, and a panel shows whether the Mac reports your finger as touch or mouse, which tells you whether HoldMenu will work with the touchscreen.
+
 ## Install on a new Mac
 
 It takes about 10 minutes, most of it downloading Apple's developer tools. You need macOS 13 or later, an internet connection, and your Mac password. Do each step in the **Terminal** app (press Cmd+Space, type Terminal, press Return).
@@ -16,31 +20,15 @@ xcode-select --install
 
 Click **Install** in the window that opens, and wait for it to finish. If it says they're already installed, go to the next step.
 
-**2. Install Homebrew and the GitHub app, then sign in to GitHub.** The repo is private, so the Mac needs your GitHub login to download it. When Homebrew finishes, it prints two or three "Next steps" commands. Run those before the next line.
+**2. Download HoldMenu and install it.**
 
 ```bash
-/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
-```
-
-```bash
-brew install gh
-```
-
-```bash
-gh auth login
-```
-
-For `gh auth login`, choose **GitHub.com**, then **HTTPS**, then **Login with a web browser**, and follow the code it shows.
-
-**3. Download HoldMenu and install it.**
-
-```bash
-mkdir -p ~/Desktop/Projects && cd ~/Desktop/Projects && gh repo clone phumzxter/HoldMenu && cd HoldMenu && ./install.sh
+mkdir -p ~/Desktop/Projects && cd ~/Desktop/Projects && git clone https://github.com/phumzxter/HoldMenu.git && cd HoldMenu && ./install.sh
 ```
 
 The installer builds the app, puts **HoldMenu** in Applications, sets it to start when you log in, and opens it. It may ask for your Mac password to copy the app into Applications.
 
-**4. Allow Accessibility (first time only).** macOS asks to give HoldMenu Accessibility access. Click **Open System Settings** and turn on **HoldMenu**. A couple of seconds later the hold menu switches on by itself; look for the ◎ icon in the menu bar.
+**3. Allow Accessibility (first time only).** macOS asks to give HoldMenu Accessibility access. Click **Open System Settings** and turn on **HoldMenu**. A couple of seconds later the hold menu switches on by itself; look for the ◎ icon in the menu bar.
 
 Then try it: in Safari, press and hold still for half a second, slide towards a button, and lift.
 
