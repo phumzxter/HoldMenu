@@ -48,19 +48,20 @@ let petalPink = NSColor(srgbRed: 1.0, green: 0.31, blue: 0.545, alpha: 1)
 // name in the middle. The outer ring stays out of the way: a few faint dots hint at it, and its
 // buttons float in only as your finger slides past the inner ring.
 class RoundMenuDrawView: NSView {
-    static let diameter: CGFloat = 196          // the inner disc
-    static let ringRadius: CGFloat = 68
-    static let buttonSize: CGFloat = 44
-    static let outerRadius: CGFloat = 124
-    static let outerButtonSize: CGFloat = 38
+    static let diameter: CGFloat = 156          // the inner disc
+    static let ringRadius: CGFloat = 54
+    static let buttonSize: CGFloat = 34
+    static let outerRadius: CGFloat = 112
+    static let outerButtonSize: CGFloat = 32
     static let fullDiameter: CGFloat = 2 * (outerRadius + outerButtonSize / 2 + 10)
     // How far from the press a slide reaches the outer ring, and where it starts fading in.
-    static let outerReach: CGFloat = 118
-    static let outerRevealStart: CGFloat = 82
+    static let outerReach: CGFloat = 90
+    static let outerRevealStart: CGFloat = 60
 
     var actions: [MenuAction] = []
     var outer: [MenuAction] = []
     var appName = ""
+    var appIcon: NSImage?
     // False when a blurred glass view sits behind this one (the live menu); true for the test window.
     var drawsOwnBackground = true
     var highlighted: Int? {
@@ -204,10 +205,10 @@ class RoundMenuDrawView: NSView {
         disc.lineWidth = 1
         disc.stroke()
 
-        let s = actions.count > 6 ? Self.buttonSize : Self.buttonSize + 4
+        let s = actions.count > 6 ? Self.buttonSize : Self.buttonSize + 2
         for (i, action) in actions.enumerated() {
             drawButton(action, at: buttonCenter(i), size: s, selected: i == highlighted, alpha: 1,
-                       filled: NSColor.white.withAlphaComponent(0.09), iconSize: 15)
+                       filled: NSColor.white.withAlphaComponent(0.09), iconSize: 13)
         }
 
         // Middle: the picked action's name, or the app's name.
@@ -537,26 +538,39 @@ final class GlobalHold {
         panel.level = .popUpMenu
         panel.ignoresMouseEvents = true
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-        // Frosted glass behind the disc, the drawing on top.
         let container = NSView(frame: NSRect(origin: .zero, size: frame.size))
         container.wantsLayer = true
-        let disc = RoundMenuDrawView.diameter
-        let glass = NSVisualEffectView(frame: NSRect(x: (d - disc) / 2, y: (d - disc) / 2, width: disc, height: disc))
-        glass.material = .hudWindow
-        glass.blendingMode = .behindWindow
-        glass.state = .active
-        glass.appearance = NSAppearance(named: .darkAqua)
-        glass.maskImage = NSImage(size: NSSize(width: disc, height: disc), flipped: false) { r in
-            NSColor.black.setFill()
-            NSBezierPath(ovalIn: r).fill()
-            return true
+        let view: RoundMenuDrawView
+        if #available(macOS 26.0, *) {
+            // Liquid Glass.
+            let glassView = GlassMenuView(frame: container.bounds)
+            glassView.actions = actions
+            glassView.outer = outer
+            glassView.appName = appName
+            glassView.appIcon = targetApp?.icon
+            glassView.build()
+            view = glassView
+            panel.hasShadow = false   // the glass has its own edge and depth
+        } else {
+            // Frosted glass behind the disc, the drawing on top.
+            let disc = RoundMenuDrawView.diameter
+            let glass = NSVisualEffectView(frame: NSRect(x: (d - disc) / 2, y: (d - disc) / 2, width: disc, height: disc))
+            glass.material = .hudWindow
+            glass.blendingMode = .behindWindow
+            glass.state = .active
+            glass.appearance = NSAppearance(named: .darkAqua)
+            glass.maskImage = NSImage(size: NSSize(width: disc, height: disc), flipped: false) { r in
+                NSColor.black.setFill()
+                NSBezierPath(ovalIn: r).fill()
+                return true
+            }
+            container.addSubview(glass)
+            view = RoundMenuDrawView(frame: container.bounds)
+            view.drawsOwnBackground = false
+            view.actions = actions
+            view.outer = outer
+            view.appName = appName
         }
-        container.addSubview(glass)
-        let view = RoundMenuDrawView(frame: container.bounds)
-        view.drawsOwnBackground = false
-        view.actions = actions
-        view.outer = outer
-        view.appName = appName
         container.addSubview(view)
         panel.contentView = container
         panel.alphaValue = 0
