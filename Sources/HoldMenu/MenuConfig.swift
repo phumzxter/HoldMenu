@@ -19,6 +19,7 @@ import AppKit
 //          "key": "screenshot:9:16" opens it with that shape already picked.
 // "more": a second list of up to 8 actions for the outer ring (slide further out to reach them).
 // Modifiers: cmd, shift, option (or alt), ctrl (or control). Leave modifiers out for a plain key.
+// "icon": optional SF Symbol name (e.g. "scissors"); without it HoldMenu picks one from the name.
 // 2 to 8 actions per app; they are placed clockwise starting at the top.
 
 struct ActionConfig: Codable {
@@ -26,6 +27,7 @@ struct ActionConfig: Codable {
     var name: String
     var key: String
     var modifiers: [String]?
+    var icon: String?   // optional SF Symbol name; otherwise one is picked from the action's name
 }
 
 struct AppConfig: Codable {
@@ -58,6 +60,7 @@ struct MenuAction {
     var menuPath: [String] = []
     var hasShortcut = true
     var shotRatio: String?      // screenshot with this shape already picked ("1:1", "9:16" ...)
+    var icon: String?           // SF Symbol override from menus.json
 }
 
 let screenshotKey = "screenshot"
@@ -370,14 +373,14 @@ final class MenuConfigStore {
             let k = a.key.lowercased()
             if k == screenshotKey || k.hasPrefix(screenshotKey + ":") {
                 let ratio = k.hasPrefix(screenshotKey + ":") ? String(k.dropFirst(screenshotKey.count + 1)) : nil
-                out.append(MenuAction(label: a.label, name: a.name, keyCode: 0, flags: [], kind: .screenshot, shotRatio: ratio))
+                out.append(MenuAction(label: a.label, name: a.name, keyCode: 0, flags: [], kind: .screenshot, shotRatio: ratio, icon: a.icon))
                 continue
             }
             guard let code = keyCodeTable[a.key.lowercased()] else {
                 writeLog("[config] unknown key \"\(a.key)\" in \"\(a.name)\", skipped")
                 continue
             }
-            out.append(MenuAction(label: a.label, name: a.name, keyCode: code, flags: eventFlags(a.modifiers)))
+            out.append(MenuAction(label: a.label, name: a.name, keyCode: code, flags: eventFlags(a.modifiers), icon: a.icon))
         }
         return out
     }

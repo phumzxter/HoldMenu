@@ -794,13 +794,30 @@ if let i = cliArgs.firstIndex(of: "--render-menu"), i + 1 < cliArgs.count {
     v.outer = app.map { MenuConfigStore.shared.outerActions(for: $0) }
         ?? MenuConfigStore.shared.outerActions(forID: id)
     v.appName = MenuConfigStore.shared.appConfig(for: id).name ?? id
+    // Two pictures: the menu as it opens (an inner button picked), and with the outer ring out.
+    func write(_ path: String) {
+        let size = v.bounds.size
+        let img = NSImage(size: size)
+        img.lockFocus()
+        NSColor(calibratedRed: 0.93, green: 0.94, blue: 0.96, alpha: 1).setFill()   // a light window behind it
+        NSRect(origin: .zero, size: size).fill()
+        if let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) {
+            v.cacheDisplay(in: v.bounds, to: rep)
+            rep.draw(in: NSRect(origin: .zero, size: size))
+        }
+        img.unlockFocus()
+        if let tiff = img.tiffRepresentation, let bmp = NSBitmapImageRep(data: tiff) {
+            try? bmp.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+        }
+        print("wrote \(path)")
+    }
+    let base = cliArgs[i + 1]
+    v.highlighted = 2
+    write(base.replacingOccurrences(of: ".png", with: "-open.png"))
+    v.highlighted = nil
     v.outerReveal = 1
     v.outerHighlighted = 1
-    guard let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { exit(1) }
-    rep.size = v.bounds.size
-    v.cacheDisplay(in: v.bounds, to: rep)
-    try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: cliArgs[i + 1]))
-    print("wrote \(cliArgs[i + 1])")
+    write(base.replacingOccurrences(of: ".png", with: "-outer.png"))
     exit(0)
 }
 if let i = cliArgs.firstIndex(of: "--press"), let j = cliArgs.firstIndex(of: "--in"), j + 1 < cliArgs.count, j > i + 2 {

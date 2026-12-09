@@ -41,23 +41,28 @@ enum RingPick: Equatable {
     case outer(Int)
 }
 
-// Draws the round menu: dark disc, round buttons, the selected one in blue, its name in the centre.
-// With an outer ring, a few faint dots outside the disc show it's there; it fades in fully as your
-// finger slides past the inner buttons.
+// The brand pink used for the picked button.
+let petalPink = NSColor(srgbRed: 1.0, green: 0.31, blue: 0.545, alpha: 1)
+
+// Draws the round menu: a small frosted disc with icon buttons, the picked one in pink, and its
+// name in the middle. The outer ring stays out of the way: a few faint dots hint at it, and its
+// buttons float in only as your finger slides past the inner ring.
 class RoundMenuDrawView: NSView {
-    static let diameter: CGFloat = 250          // the inner disc
-    static let ringRadius: CGFloat = 84
-    static let buttonSize: CGFloat = 68
-    static let outerRadius: CGFloat = 156
-    static let outerButtonSize: CGFloat = 54
-    static let fullDiameter: CGFloat = 2 * (outerRadius + outerButtonSize / 2 + 8)
+    static let diameter: CGFloat = 196          // the inner disc
+    static let ringRadius: CGFloat = 68
+    static let buttonSize: CGFloat = 44
+    static let outerRadius: CGFloat = 124
+    static let outerButtonSize: CGFloat = 38
+    static let fullDiameter: CGFloat = 2 * (outerRadius + outerButtonSize / 2 + 10)
     // How far from the press a slide reaches the outer ring, and where it starts fading in.
-    static let outerReach: CGFloat = 132
-    static let outerRevealStart: CGFloat = 70
+    static let outerReach: CGFloat = 118
+    static let outerRevealStart: CGFloat = 82
 
     var actions: [MenuAction] = []
     var outer: [MenuAction] = []
     var appName = ""
+    // False when a blurred glass view sits behind this one (the live menu); true for the test window.
+    var drawsOwnBackground = true
     var highlighted: Int? {
         didSet { if highlighted != oldValue { needsDisplay = true } }
     }
@@ -106,106 +111,113 @@ class RoundMenuDrawView: NSView {
         return NSPoint(x: center.x + Self.outerRadius * cos(a), y: center.y + Self.outerRadius * sin(a))
     }
 
-    private func labelAttrs(size: CGFloat, alpha: CGFloat = 1) -> [NSAttributedString.Key: Any] {
+    private func textAttrs(_ size: CGFloat, _ weight: NSFont.Weight, _ alpha: CGFloat) -> [NSAttributedString.Key: Any] {
         let para = NSMutableParagraphStyle()
         para.alignment = .center
         para.lineBreakMode = .byWordWrapping
         para.maximumLineHeight = size + 2
         return [.foregroundColor: NSColor.white.withAlphaComponent(alpha),
-                .font: NSFont.systemFont(ofSize: size, weight: .semibold),
-                .paragraphStyle: para]
+                .font: NSFont.systemFont(ofSize: size, weight: weight), .paragraphStyle: para]
     }
 
-    // Up to two lines, centred on a point.
-    private func drawLabel(_ s: String, at c: NSPoint, width w: CGFloat, attrs: [NSAttributedString.Key: Any]) {
-        let text = s as NSString
-        let box = text.boundingRect(with: NSSize(width: w, height: 40), options: [.usesLineFragmentOrigin], attributes: attrs)
-        text.draw(with: NSRect(x: c.x - w / 2, y: c.y - ceil(box.height) / 2, width: w, height: ceil(box.height)),
-                  options: [.usesLineFragmentOrigin], attributes: attrs)
+    private func drawText(_ s: String, at c: NSPoint, width w: CGFloat, _ attrs: [NSAttributedString.Key: Any]) {
+        let t = s as NSString
+        let box = t.boundingRect(with: NSSize(width: w, height: 60), options: [.usesLineFragmentOrigin], attributes: attrs)
+        let h = min(ceil(box.height), 40)
+        t.draw(with: NSRect(x: c.x - w / 2, y: c.y - h / 2, width: w, height: h),
+               options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine], attributes: attrs)
+    }
+
+    // One round button: an icon (with the shape under it for screenshots), or a short word.
+    private func drawButton(_ action: MenuAction, at c: NSPoint, size s: CGFloat, selected: Bool,
+                            alpha: CGFloat, filled: NSColor, iconSize: CGFloat) {
+        let grow: CGFloat = selected ? 5 : 0
+        let r = NSRect(x: c.x - (s + grow) / 2, y: c.y - (s + grow) / 2, width: s + grow, height: s + grow)
+        let circle = NSBezierPath(ovalIn: r)
+        (selected ? petalPink : filled).withAlphaComponent((selected ? 1 : filled.alphaComponent) * alpha).setFill()
+        circle.fill()
+        if selected {
+            // A soft glow around the picked button.
+            NSGraphicsContext.saveGraphicsState()
+            let glow = NSShadow()
+            glow.shadowColor = petalPink.withAlphaComponent(0.55 * alpha)
+            glow.shadowBlurRadius = 10
+            glow.set()
+            circle.fill()
+            NSGraphicsContext.restoreGraphicsState()
+        }
+        if let img = MenuIcons.image(for: action, size: iconSize) {
+            let ratio = action.kind == .screenshot ? action.shotRatio : nil
+            let isz = img.size
+            let lift: CGFloat = ratio == nil ? 0 : 5
+            img.draw(in: NSRect(x: c.x - isz.width / 2, y: c.y - isz.height / 2 + lift, width: isz.width, height: isz.height),
+                     from: .zero, operation: .sourceOver, fraction: (selected ? 1 : 0.88) * alpha)
+            if let ratio = ratio {
+                drawText(ratio, at: NSPoint(x: c.x, y: c.y - 9), width: s, textAttrs(7.5, .bold, 0.85 * alpha))
+            }
+        } else {
+            let word = action.label.split(separator: " ").first.map(String.init) ?? action.label
+            drawText(String(word.prefix(7)), at: c, width: s - 4, textAttrs(8.5, .semibold, 0.92 * alpha))
+        }
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        // Outer ring first, so the inner disc sits on top of it.
+        let d = Self.diameter
+        let discRect = NSRect(x: center.x - d / 2, y: center.y - d / 2, width: d, height: d)
+
+        // Outer ring: floating buttons that fade and grow in as you slide out; faint dots until then.
         if !outer.isEmpty {
             let r = outerReveal
-            if r > 0.01 {
-                let band = NSBezierPath(ovalIn: NSRect(x: center.x - Self.fullDiameter / 2 + 2, y: center.y - Self.fullDiameter / 2 + 2,
-                                                       width: Self.fullDiameter - 4, height: Self.fullDiameter - 4))
-                NSColor(calibratedWhite: 0.08, alpha: 0.86 * r).setFill()
-                band.fill()
-                NSColor.white.withAlphaComponent(0.18 * r).setStroke()
-                band.lineWidth = 1
-                band.stroke()
-            }
-            let s = Self.outerButtonSize
-            let attrs = labelAttrs(size: 9.5, alpha: r)
             for i in outer.indices {
                 let c = outerCenter(i)
-                let selected = (i == outerHighlighted)
-                if r <= 0.01 {
-                    // Hint: a small dot where each outer button will appear.
-                    NSColor(calibratedWhite: 0.15, alpha: 0.55).setFill()
-                    NSBezierPath(ovalIn: NSRect(x: c.x - 3.5, y: c.y - 3.5, width: 7, height: 7)).fill()
+                if r < 0.05 {
+                    let dot = NSPoint(x: center.x + (d / 2 + 7) * cos(Self.angle(i, count: outer.count)),
+                                      y: center.y + (d / 2 + 7) * sin(Self.angle(i, count: outer.count)))
+                    NSColor(calibratedWhite: 0.08, alpha: 0.5).setFill()
+                    NSBezierPath(ovalIn: NSRect(x: dot.x - 2.5, y: dot.y - 2.5, width: 5, height: 5)).fill()
                     continue
                 }
-                (selected ? NSColor.systemBlue : NSColor(calibratedWhite: 0.24, alpha: r)).setFill()
-                let grow: CGFloat = selected ? 6 : 0
-                NSBezierPath(ovalIn: NSRect(x: c.x - s / 2 - grow / 2, y: c.y - s / 2 - grow / 2, width: s + grow, height: s + grow)).fill()
-                drawLabel(outer[i].label, at: c, width: s - 4, attrs: attrs)
+                let s = Self.outerButtonSize * (0.7 + 0.3 * r)
+                // Slide the button out from the disc edge to its place.
+                let pull = (1 - r) * (Self.outerRadius - d / 2)
+                let a = Self.angle(i, count: outer.count)
+                let pc = NSPoint(x: c.x - pull * cos(a), y: c.y - pull * sin(a))
+                NSGraphicsContext.saveGraphicsState()
+                let sh = NSShadow()
+                sh.shadowColor = NSColor.black.withAlphaComponent(0.3 * r)
+                sh.shadowBlurRadius = 6
+                sh.shadowOffset = NSSize(width: 0, height: -2)
+                sh.set()
+                NSColor(calibratedWhite: 0.13, alpha: 0.94 * r).setFill()
+                NSBezierPath(ovalIn: NSRect(x: pc.x - s / 2, y: pc.y - s / 2, width: s, height: s)).fill()
+                NSGraphicsContext.restoreGraphicsState()
+                drawButton(outer[i], at: pc, size: s, selected: i == outerHighlighted, alpha: r,
+                           filled: NSColor(calibratedWhite: 0.13, alpha: 0.94), iconSize: 13)
             }
         }
 
-        let d = Self.diameter
-        let disc = NSBezierPath(ovalIn: NSRect(x: center.x - d / 2 + 1, y: center.y - d / 2 + 1, width: d - 2, height: d - 2))
-        NSColor(calibratedWhite: 0.10, alpha: 0.93).setFill()
+        // The disc: frosted glass behind (live menu) or a dark fill (test window), with a fine edge.
+        let disc = NSBezierPath(ovalIn: discRect.insetBy(dx: 0.5, dy: 0.5))
+        NSColor(calibratedWhite: 0.06, alpha: drawsOwnBackground ? 0.86 : 0.5).setFill()
         disc.fill()
-        NSColor.white.withAlphaComponent(0.22).setStroke()
+        NSColor.white.withAlphaComponent(0.14).setStroke()
         disc.lineWidth = 1
         disc.stroke()
 
-        // Fewer buttons get a little more room; eight still fit.
-        let s = actions.count > 6 ? Self.buttonSize - 10 : Self.buttonSize
-        let attrs = labelAttrs(size: actions.count > 6 ? 10 : 11)
+        let s = actions.count > 6 ? Self.buttonSize : Self.buttonSize + 4
         for (i, action) in actions.enumerated() {
-            let c = buttonCenter(i)
-            let selected = (i == highlighted)
-            (selected ? NSColor.systemBlue : NSColor(calibratedWhite: 0.26, alpha: 1)).setFill()
-            let grow: CGFloat = selected ? 6 : 0   // the selected button grows a little
-            NSBezierPath(ovalIn: NSRect(x: c.x - s / 2 - grow / 2, y: c.y - s / 2 - grow / 2,
-                                        width: s + grow, height: s + grow)).fill()
-            drawLabel(action.label, at: c, width: s - 6, attrs: attrs)
+            drawButton(action, at: buttonCenter(i), size: s, selected: i == highlighted, alpha: 1,
+                       filled: NSColor.white.withAlphaComponent(0.09), iconSize: 15)
         }
 
-        // Centre: the selected action's name, or the app's name and a hint.
-        let main: String
-        let sub: String?
+        // Middle: the picked action's name, or the app's name.
+        let w = 2 * (Self.ringRadius - s / 2) - 8
         if let i = highlighted, i < actions.count {
-            main = actions[i].name
-            sub = nil
+            drawText(actions[i].name, at: center, width: w, textAttrs(10.5, .semibold, 1))
         } else if let i = outerHighlighted, i < outer.count {
-            main = outer[i].name
-            sub = nil
+            drawText(outer[i].name, at: center, width: w, textAttrs(10.5, .semibold, 1))
         } else {
-            main = appName
-            sub = outer.isEmpty ? "slide + lift" : "slide further for more"
-        }
-        let mainAttrs: [NSAttributedString.Key: Any] = [
-            .foregroundColor: NSColor.white,
-            .font: NSFont.systemFont(ofSize: 11, weight: .semibold)
-        ]
-        let subAttrs: [NSAttributedString.Key: Any] = [
-            .foregroundColor: NSColor.white.withAlphaComponent(0.55),
-            .font: NSFont.systemFont(ofSize: 9.5, weight: .regular)
-        ]
-        let m = main as NSString
-        let ms = m.size(withAttributes: mainAttrs)
-        if let sub = sub {
-            let sb = sub as NSString
-            let ss = sb.size(withAttributes: subAttrs)
-            m.draw(at: NSPoint(x: center.x - ms.width / 2, y: center.y + 1), withAttributes: mainAttrs)
-            sb.draw(at: NSPoint(x: center.x - ss.width / 2, y: center.y - ss.height - 1), withAttributes: subAttrs)
-        } else {
-            m.draw(at: NSPoint(x: center.x - ms.width / 2, y: center.y - ms.height / 2), withAttributes: mainAttrs)
+            drawText(appName, at: center, width: w, textAttrs(10, .medium, 0.7))
         }
     }
 }
@@ -254,7 +266,7 @@ final class FlickBadge {
         var text = ""
         var attrs: [NSAttributedString.Key: Any] = [:]
         override func draw(_ dirtyRect: NSRect) {
-            NSColor.systemBlue.setFill()
+            petalPink.setFill()
             NSBezierPath(roundedRect: bounds, xRadius: bounds.height / 2, yRadius: bounds.height / 2).fill()
             let size = (text as NSString).size(withAttributes: attrs)
             (text as NSString).draw(at: NSPoint(x: (bounds.width - size.width) / 2, y: (bounds.height - size.height) / 2),
@@ -525,16 +537,46 @@ final class GlobalHold {
         panel.level = .popUpMenu
         panel.ignoresMouseEvents = true
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-        let view = RoundMenuDrawView(frame: NSRect(origin: .zero, size: frame.size))
+        // Frosted glass behind the disc, the drawing on top.
+        let container = NSView(frame: NSRect(origin: .zero, size: frame.size))
+        container.wantsLayer = true
+        let disc = RoundMenuDrawView.diameter
+        let glass = NSVisualEffectView(frame: NSRect(x: (d - disc) / 2, y: (d - disc) / 2, width: disc, height: disc))
+        glass.material = .hudWindow
+        glass.blendingMode = .behindWindow
+        glass.state = .active
+        glass.appearance = NSAppearance(named: .darkAqua)
+        glass.maskImage = NSImage(size: NSSize(width: disc, height: disc), flipped: false) { r in
+            NSColor.black.setFill()
+            NSBezierPath(ovalIn: r).fill()
+            return true
+        }
+        container.addSubview(glass)
+        let view = RoundMenuDrawView(frame: container.bounds)
+        view.drawsOwnBackground = false
         view.actions = actions
         view.outer = outer
         view.appName = appName
-        panel.contentView = view
+        container.addSubview(view)
+        panel.contentView = container
         panel.alphaValue = 0
         panel.orderFrontRegardless()
         NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = 0.12
+            ctx.duration = 0.1
             panel.animator().alphaValue = 1
+        }
+        // Bloom: a quick spring from slightly smaller, around the centre.
+        if let layer = container.layer, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            layer.anchorPoint = CGPoint(x: 0.5, y: 0.5)
+            layer.position = CGPoint(x: d / 2, y: d / 2)
+            let spring = CASpringAnimation(keyPath: "transform.scale")
+            spring.fromValue = 0.82
+            spring.toValue = 1
+            spring.mass = 0.6
+            spring.stiffness = 320
+            spring.damping = 18
+            spring.duration = spring.settlingDuration
+            layer.add(spring, forKey: "bloom")
         }
         self.panel = panel
         drawView = view
