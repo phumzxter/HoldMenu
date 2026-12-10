@@ -44,12 +44,37 @@ h1{font-size:clamp(28px,4vw,44px);line-height:1.05;margin:0 0 6px;font-weight:80
 .lk{padding:10px 14px;border-radius:999px;border:1px solid var(--line);font-weight:600;font-size:14px;color:var(--ink)}
 .lk:active,.lk.hit{background:var(--sea)}
 .empty{display:grid;place-items:center;height:100%;text-align:center;color:var(--muted);padding:20px}
-#ring{position:absolute;width:64px;height:64px;margin:-32px 0 0 -32px;border-radius:50%;border:3px solid var(--route);opacity:0;pointer-events:none;z-index:4}
-#ring.go{animation:fill .5s linear forwards}
-#menu{position:absolute;width:250px;height:250px;margin:-125px 0 0 -125px;border-radius:50%;background:rgba(20,22,26,.94);box-shadow:0 12px 40px rgba(0,0,0,.35);display:none;pointer-events:none;z-index:5;animation:pop .12s ease-out}
-#menu .b{position:absolute;width:60px;height:60px;margin:-30px 0 0 -30px;border-radius:50%;background:#3d4247;color:#fff;font:600 11px/1.1 Overpass,sans-serif;display:grid;place-items:center;text-align:center;transition:transform .08s}
-#menu .b.on{background:#0a84ff;transform:scale(1.12)}
-#menu .c{position:absolute;inset:0;display:grid;place-items:center;color:#fff;font:600 12px Overpass,sans-serif;text-align:center;padding:92px}
+/* the round menu: the same design as the Mac app (glass disc, gliding pink pick, petal bloom) */
+#pad{--petal:#ff4f8b;--glass:light-dark(rgba(250,250,252,.62),rgba(36,36,40,.58));--gink:light-dark(#1d1d1f,#f5f5f7);--gedge:light-dark(rgba(255,255,255,.7),rgba(255,255,255,.16))}
+#ring{position:absolute;width:46px;height:46px;margin:-23px 0 0 -23px;opacity:0;pointer-events:none;z-index:4;transition:opacity .12s}
+#ring.on{opacity:1}
+#ring circle{fill:none;stroke-width:3.5}
+#ring .tr{stroke:rgba(128,128,128,.32)}
+#ring .arc{stroke:var(--petal);stroke-linecap:round;stroke-dasharray:119.4;stroke-dashoffset:119.4;transform:rotate(-90deg);transform-origin:23px 23px}
+#menu{position:absolute;width:272px;height:272px;margin:-136px 0 0 -136px;display:none;pointer-events:none;z-index:5}
+#menu.open{display:block;animation:bloom .34s cubic-bezier(.3,1.5,.5,1)}
+#menu.out{animation:fadeout .16s ease-in forwards}
+#menu .disc{position:absolute;left:58px;top:58px;width:156px;height:156px;border-radius:50%;background:var(--glass);-webkit-backdrop-filter:blur(22px) saturate(1.9);backdrop-filter:blur(22px) saturate(1.9);border:1px solid var(--gedge);box-shadow:0 14px 40px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.35)}
+#menu .dot{position:absolute;width:32px;height:32px;margin:-16px 0 0 -16px;border-radius:50%;background:var(--petal);box-shadow:0 4px 14px color-mix(in srgb,var(--petal) 55%,transparent);opacity:0;transform:scale(.6);transition:left .17s cubic-bezier(.3,1.35,.5,1),top .17s cubic-bezier(.3,1.35,.5,1),opacity .12s,transform .17s cubic-bezier(.3,1.35,.5,1)}
+#menu .dot.on{opacity:1;transform:scale(1)}
+#menu .dot.pop,#menu .ob.pop{animation:pickpop .2s cubic-bezier(.3,1.6,.5,1)}
+#menu .i{position:absolute;width:34px;height:34px;margin:-17px 0 0 -17px;display:grid;place-items:center;color:var(--gink);transition:opacity .12s,color .12s}
+#menu svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+#menu .i.on{color:#fff}
+#menu.picking .i:not(.on){opacity:.55}
+#menu.open .i{animation:petal .3s cubic-bezier(.3,1.4,.5,1) backwards}
+#menu .ob{position:absolute;width:28px;height:28px;margin:-14px 0 0 -14px;border-radius:50%;display:grid;place-items:center;color:var(--gink);background:var(--glass);-webkit-backdrop-filter:blur(18px) saturate(1.8);backdrop-filter:blur(18px) saturate(1.8);border:1px solid var(--gedge);box-shadow:0 6px 16px rgba(0,0,0,.2)}
+#menu .ob svg{width:15px;height:15px}
+#menu .ob.on{background:var(--petal);color:#fff;border-color:transparent}
+#menu .ob small,#menu .i small{position:absolute;bottom:-1px;font:700 7px Overpass,sans-serif;letter-spacing:-.2px}
+#menu .c{position:absolute;left:96px;top:116px;width:80px;height:40px;display:grid;place-items:center;text-align:center;color:var(--gink);font:600 11px/1.15 system-ui,-apple-system,sans-serif}
+#menu .c.rest{opacity:.6}
+@keyframes bloom{from{transform:scale(.82);opacity:0}to{transform:scale(1);opacity:1}}
+@keyframes fadeout{to{transform:scale(.9);opacity:0}}
+@keyframes petal{from{opacity:0;translate:var(--fx) var(--fy)}}
+@keyframes pickpop{50%{transform:scale(1.28)}}
+#flickb{position:absolute;z-index:6;pointer-events:none;background:var(--petal);color:#fff;font-weight:700;font-size:13px;padding:5px 12px;border-radius:999px;transform:translate(-50%,-150%);opacity:0;transition:opacity .25s}
+#flickb.show{opacity:1;transition:none}
 #toast{position:absolute;left:50%;bottom:16px;transform:translate(-50%,20px);background:rgba(20,22,26,.92);color:#fff;padding:8px 16px;border-radius:999px;font-weight:600;font-size:14px;opacity:0;transition:.2s;z-index:6;pointer-events:none;white-space:nowrap}
 #toast.show{opacity:1;transform:translate(-50%,0)}
 /* screenshot mode */
@@ -93,13 +118,13 @@ button:focus-visible{outline:3px solid var(--route);outline-offset:2px}
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-top:24px}
 .row h2{margin:0;font-size:20px}
 .note{color:var(--muted);font-size:14px;margin-top:10px}
-@media(prefers-reduced-motion:reduce){#menu,.tab.new,#ring.go{animation:none}#menu .b,#toast,.page{transition:none}}
+@media(prefers-reduced-motion:reduce){#menu.open,#menu.out,#menu.open .i,#menu .dot.pop,#menu .ob.pop,.tab.new{animation:none}#menu .dot,#toast,.page,#ring{transition:none}}
 </style>
 </head>
 <body>
 <div class="band">
   <h1>Try HoldMenu with your finger</h1>
-  <p class="lede">This is a small pretend browser. Tap links and tabs as normal. Press and hold still anywhere on it for half a second, and the round menu opens: slide towards an action and lift. It really opens, switches and closes tabs and goes back.</p>
+  <p class="lede">This is a small pretend browser. Tap links and tabs as normal. Press and hold still anywhere on it for half a second: a ring fills, and HoldMenu's round menu blooms under your finger. Slide towards an action and lift. Slide further out for a second ring, or flick straight away without waiting for the menu. It really opens, switches and closes tabs and goes back.</p>
 
   <div class="grid">
     <div id="pad" aria-label="Pretend browser: tap to use it, press and hold to open the round menu">
@@ -109,8 +134,9 @@ button:focus-visible{outline:3px solid var(--route);outline-offset:2px}
         <span class="nav" data-act="reload">↻</span><div class="url" id="url"></div>
       </div>
       <div class="view"><div class="page" id="page"></div></div>
-      <div id="ring"></div>
-      <div id="menu"><div class="c" id="mc">slide + lift</div></div>
+      <svg id="ring" viewBox="0 0 46 46" aria-hidden="true"><circle class="tr" cx="23" cy="23" r="19"/><circle class="arc" id="arc" cx="23" cy="23" r="19"/></svg>
+      <div id="menu"><div class="disc"></div><div class="dot" id="dot"></div><div class="c rest" id="mc">Browser</div></div>
+      <div id="flickb"></div>
       <div id="toast"></div>
       <div id="shot"><div class="dim"></div><div id="sel"><span class="sz" id="sz"></span></div>
         <div class="stop"><div class="chips" id="chips"></div><div class="shint">Pick a shape, then drag over the area</div></div></div>
@@ -137,7 +163,7 @@ button:focus-visible{outline:3px solid var(--route);outline-offset:2px}
     <div class="dlhead">
       <div>
         <h2>Get the Mac app</h2>
-        <p class="note" style="margin:0">The real HoldMenu works in every app: Safari, Chrome, Finder, Terminal, DaVinci Resolve and more. Apple silicon Mac, macOS 13 or later. Free, 125 KB.</p>
+        <p class="note" style="margin:0">The real HoldMenu works in every app: Safari, Chrome, Finder, Terminal, DaVinci Resolve and more. Apple silicon Mac, macOS 13 or later. Free, about 0.5 MB.</p>
       </div>
       <a class="btn" href="https://github.com/phumzxter/HoldMenu/releases/latest/download/HoldMenu.zip">Download HoldMenu</a>
     </div>
@@ -145,7 +171,7 @@ button:focus-visible{outline:3px solid var(--route);outline-offset:2px}
       <li>Open the downloaded <b>HoldMenu.zip</b> and drag <b>HoldMenu</b> into Applications.</li>
       <li>Open it. macOS says it can't check the app (it isn't signed with a paid Apple developer account yet). Click <b>Done</b>, then go to <b>System Settings → Privacy &amp; Security</b>, scroll down and click <b>Open Anyway</b>.</li>
       <li>Allow <b>Accessibility</b> when asked. For screenshots, allow <b>Screen Recording</b> too.</li>
-      <li>Look for the ◎ icon in the menu bar. Hold still anywhere for half a second, slide and lift.</li>
+      <li>A short welcome shows you around. Then hold still anywhere for half a second, slide and lift. The petal icon in the menu bar has Settings: colours, light or dark, size, and each app's actions.</li>
     </ol>
     <p class="note"><b>On a store display Mac:</b> steps 2 and 3 need the Mac's admin password, which display Macs usually don't give out, so the app probably can't run there. Use the pretend browser above to check the touchscreen instead, and install the app on your own Mac. <a href="https://github.com/phumzxter/HoldMenu">Source code and other install options</a>.</p>
   </div>
@@ -157,6 +183,8 @@ button:focus-visible{outline:3px solid var(--route);outline-offset:2px}
       <li>Tap a link on the page, then hold and slide <b>up-left</b> to go back (<b>up-right</b> goes forward).</li>
       <li>Slide <b>down</b> to close a tab, then <b>down-right</b> to reopen it.</li>
       <li>Slide <b>down-left</b> for a <b>screenshot</b>: pick a shape (Free, 1:1, 4:3, 3:2, 16:9, 9:16, 4:5), then drag over the area. It appears under “Screenshots” below, ready to save.</li>
+      <li>Keep sliding <b>further out</b>: a second ring of small bubbles appears (address bar, reload, zoom, find, private tab and shaped screenshots).</li>
+      <li><b>Flick:</b> hold until the ring fills, then move off quickly before the menu draws. The action runs straight away.</li>
       <li>Hold and lift without sliding: nothing happens. That's how you cancel.</li>
     </ol>
     <h2 style="margin-top:16px">On the touchscreen MacBook</h2>
@@ -198,7 +226,7 @@ const SITES = {
   maps:    {t:'Maps', u:'maps.example', c:'#2f8f6b', h:'Nearby', p:'Coffee 3 min away, park 8 min away.', l:['start']},
 };
 const NEW_ORDER = ['start','news','weather','recipes','maps'];
-let tabs = [], cur = 0, closed = [], newCount = 0, nextId = 1;
+let tabs = [], cur = 0, closed = [], newCount = 0, nextId = 1, zoom = 1;
 function makeTab(site){ return {id: nextId++, hist: [site], i: 0}; }
 function site(tab){ return SITES[tab.hist[tab.i]]; }
 
@@ -234,18 +262,54 @@ const ACT = {
   forward(){ const t = tabs[cur]; if (!t || t.i >= t.hist.length - 1) return 'Nothing to go forward to'; t.i++; render(); return 'Forward'; },
   reload(){ if (!tabs[cur]) return 'No tab'; const p = $('page'); p.classList.add('loading'); requestAnimationFrame(() => requestAnimationFrame(() => p.classList.remove('loading'))); return 'Reloaded'; },
   shot(){ startShot(); return 'Screenshot: pick a shape, then drag'; },
+  shot11(){ startShot(1); return 'Screenshot 1:1: drag over the area'; },
+  shot916(){ startShot(5); return 'Screenshot 9:16: drag over the area'; },
+  addr(){ const u = $('url'); u.animate([{boxShadow:'0 0 0 3px #ff4f8b'},{boxShadow:'0 0 0 3px transparent'}], {duration:900}); return 'Address bar'; },
+  zoomin(){ zoom = Math.min(zoom + .15, 1.6); $('page').style.zoom = zoom; return 'Zoom ' + Math.round(zoom*100) + '%'; },
+  zoomout(){ zoom = Math.max(zoom - .15, .7); $('page').style.zoom = zoom; return 'Zoom ' + Math.round(zoom*100) + '%'; },
+  find(){ const h = $('page').querySelector('.hero'); h?.animate([{outline:'3px solid #ff4f8b'},{outline:'3px solid transparent'}], {duration:900}); return 'Find on page'; },
+  priv(){ const r = ACT.newtab(); tabs[cur].priv = true; return 'New private tab'; },
   go(to){ const t = tabs[cur]; t.hist = t.hist.slice(0, t.i + 1); t.hist.push(to); t.i++; render(); return 'Opened ' + SITES[to].t; },
 };
 
-// Round menu: clockwise from the top.
-// Up: new tab, down: close. Left/right: switch tabs. Top corners: back/forward. Bottom corners: reload/reopen.
-const MENU = [['New tab','newtab','New tab'],['Forward ›','forward','Forward'],['Tab ▶','next','Next tab'],['Reopen','reopen','Reopen closed tab'],
-              ['Close','close','Close tab'],['Shot','shot','Screenshot'],['◀ Tab','prev','Previous tab'],['‹ Back','back','Back']];
-const HOLD = 500, DEAD = 28, R = 88, MOVE = 30;
-const angle = i => Math.PI/2 - i*2*Math.PI/MENU.length;
-menu.insertAdjacentHTML('afterbegin', MENU.map(([l], i) =>
-  `<div class="b" style="left:${125 + R*Math.cos(angle(i))}px;top:${125 - R*Math.sin(angle(i))}px">${l}</div>`).join(''));
-const btns = [...menu.querySelectorAll('.b')];
+// Round menu: clockwise from the top, the same as the Mac app's browser menu.
+// Up: new tab, down: close. Left/right: switch tabs. Top corners: forward/back. Bottom corners: reopen/screenshot.
+const IC = {
+  newtab:'<rect x="3" y="7" width="14" height="14" rx="3"/><path d="M7 3h10a4 4 0 0 1 4 4v10M10 11v6M7 14h6"/>',
+  fwd:'<path d="M9 5l7 7-7 7"/>', back:'<path d="M15 5l-7 7 7 7"/>',
+  next:'<path d="M5 12h14M13 6l6 6-6 6"/>', prev:'<path d="M19 12H5M11 6l-6 6 6 6"/>',
+  reopen:'<path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3"/><path d="M4.5 4.5v4h4"/>',
+  reload:'<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.5 4.5v4h-4"/>',
+  close:'<path d="M6 6l12 12M18 6L6 18"/>',
+  shot:'<path d="M4 8V6.5A2.5 2.5 0 0 1 6.5 4H8M16 4h1.5A2.5 2.5 0 0 1 20 6.5V8M20 16v1.5a2.5 2.5 0 0 1-2.5 2.5H16M8 20H6.5A2.5 2.5 0 0 1 4 17.5V16"/><circle cx="12" cy="12" r="3"/>',
+  link:'<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+  zin:'<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.4-4.4M11 8v6M8 11h6"/>',
+  zout:'<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.4-4.4M8 11h6"/>',
+  find:'<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.4-4.4"/>',
+  priv:'<circle cx="7" cy="14.5" r="3.5"/><circle cx="17" cy="14.5" r="3.5"/><path d="M10.5 14.5h3M3.6 13.5 5.5 7M20.4 13.5 18.5 7"/>',
+};
+const svg = k => `<svg viewBox="0 0 24 24">${IC[k]}</svg>`;
+// [icon, action, name, small text under the icon]
+const MENU = [['newtab','newtab','New tab'],['fwd','forward','Forward'],['next','next','Next tab'],['reopen','reopen','Reopen tab'],
+              ['close','close','Close tab'],['shot','shot','Screenshot'],['prev','prev','Previous tab'],['back','back','Back']];
+const OUTER = [['link','addr','Address bar'],['reload','reload','Reload'],['zin','zoomin','Zoom in'],['priv','priv','Private tab'],
+               ['find','find','Find on page'],['shot','shot916','Screenshot 9:16','9:16'],['zout','zoomout','Zoom out'],['shot','shot11','Screenshot 1:1','1:1']];
+// The Mac app's sizes: 156 pt disc, icons 54 pt out, outer bubbles at 112 pt, reached from 90 pt.
+const HOLD = 500, DEAD = 28, MOVE = 30, MC = 136, RIN = 54, ROUT = 112, REACH = 90, REVEAL0 = 60, FLICK = 34, DRAW_DELAY = 180;
+const OSTART = 78 + 14 + 2;
+const angle = (i, n) => Math.PI/2 - i*2*Math.PI/n;
+const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+menu.insertAdjacentHTML('beforeend',
+  MENU.map(([k], i) => { const a = angle(i, 8), fx = -RIN*Math.cos(a)*.25, fy = RIN*Math.sin(a)*.25;
+    return `<div class="i" style="left:${MC + RIN*Math.cos(a)}px;top:${MC - RIN*Math.sin(a)}px;--fx:${fx}px;--fy:${fy}px;animation-delay:${i*14}ms">${svg(k)}</div>`; }).join('') +
+  OUTER.map(([k,,, t]) => `<div class="ob">${svg(k)}${t ? `<small>${t}</small>` : ''}</div>`).join(''));
+const btns = [...menu.querySelectorAll('.i')], obs = [...menu.querySelectorAll('.ob')], dot = $('dot');
+function layoutOuter(reveal){
+  const r = Math.max(0, Math.min(1, reveal));
+  obs.forEach((b, i) => { const a = angle(i, 8), d = OSTART + r*(ROUT - OSTART);
+    b.style.left = (MC + d*Math.cos(a)) + 'px'; b.style.top = (MC - d*Math.sin(a)) + 'px';
+    b.style.display = r < .02 ? 'none' : 'grid'; b.style.opacity = r * (sel && sel.ring === 'o' && sel.i !== i ? .7 : 1); });
+}
 
 // ---------- diagnostics ----------
 const st = {nTouch:0, nMouse:0, nAct:0, ctx:false, lastType:null, compatSeen:false, compatWatch:0, maxDrift:0};
@@ -292,7 +356,8 @@ function loadH2C(){
   });
   return h2c;
 }
-function startShot(){
+function startShot(preset){
+  if (preset != null) shot.r = preset;
   shot.on = true; shot.start = shot.rect = null;
   drawChips(); selEl.style.display = 'none'; shotEl.className = 'on';
   loadH2C().catch(() => log('could not load the picture library; the screenshot will show the area only'));
@@ -334,7 +399,7 @@ async function shotUp(e){
     await loadH2C();
     const scale = Math.min(window.devicePixelRatio || 1, 2);
     const full = await window.htmlToImage.toCanvas(pad, {pixelRatio: scale,
-      filter: n => !['shot','flash','thumb','toast','ring','menu'].includes(n.id)});
+      filter: n => !['shot','flash','thumb','toast','ring','menu','flickb'].includes(n.id)});
     const c = document.createElement('canvas');
     c.width = Math.round(r.w * scale); c.height = Math.round(r.h * scale);
     c.getContext('2d').drawImage(full, r.x * scale, r.y * scale, r.w * scale, r.h * scale, 0, 0, c.width, c.height);
@@ -362,23 +427,64 @@ function addShot(url, r, ratio){
 }
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && shot.on) { stopShot(); toast('Screenshot cancelled'); } });
 
-// ---------- press, hold, slide, lift ----------
-let down = null, timer = null, open = false, sel = null, mcx = 0, mcy = 0;
+// ---------- press, hold, slide, lift (and flick) ----------
+let down = null, timer = null, ringT = null, drawT = null, armed = false, open = false, flicking = false, sel = null, mcx = 0, mcy = 0;
 const local = e => { const r = pad.getBoundingClientRect(); return {x: e.clientX - r.left, y: e.clientY - r.top}; };
+// Direction and distance from the press: too close = nothing, past the reach = the outer ring.
 function pick(x, y){
-  const dx = x - down.x, dy = down.y - y;
-  if (Math.hypot(dx, dy) < DEAD) return null;
-  const a = Math.atan2(dy, dx); let best = 0, bd = 9;
-  MENU.forEach((_, i) => { let d = Math.abs(a - angle(i)) % (2*Math.PI); if (d > Math.PI) d = 2*Math.PI - d; if (d < bd) { bd = d; best = i; } });
-  return best;
+  const dx = x - down.x, dy = down.y - y, d = Math.hypot(dx, dy);
+  if (d < DEAD) return null;
+  const a = Math.atan2(dy, dx), far = d >= REACH;
+  const n = 8; let best = 0, bd = 9;
+  for (let i = 0; i < n; i++) { let df = Math.abs(a - angle(i, n)) % (2*Math.PI); if (df > Math.PI) df = 2*Math.PI - df; if (df < bd) { bd = df; best = i; } }
+  return {ring: far ? 'o' : 'i', i: best};
 }
-function setSel(i){
-  if (i === sel) return; sel = i;
-  btns.forEach((b, j) => b.classList.toggle('on', j === i));
-  mc.textContent = i == null ? 'slide + lift' : MENU[i][2];
-  if (i != null) navigator.vibrate?.(8);
+const item = p => p && (p.ring === 'o' ? OUTER : MENU)[p.i];
+const same = (a, b) => (a && b) ? a.ring === b.ring && a.i === b.i : a === b;
+function setSel(p){
+  if (same(p, sel)) return; sel = p;
+  btns.forEach((b, j) => b.classList.toggle('on', !!p && p.ring === 'i' && j === p.i));
+  obs.forEach((b, j) => b.classList.toggle('on', !!p && p.ring === 'o' && j === p.i));
+  menu.classList.toggle('picking', !!p);
+  if (p && p.ring === 'i') { const a = angle(p.i, 8); dot.style.left = (MC + RIN*Math.cos(a)) + 'px'; dot.style.top = (MC - RIN*Math.sin(a)) + 'px'; }
+  dot.classList.toggle('on', !!p && p.ring === 'i');
+  mc.textContent = p ? item(p)[2] : 'Browser'; mc.classList.toggle('rest', !p);
+  if (p) navigator.vibrate?.(8);
 }
-function closeMenu(){ menu.style.display = 'none'; ring.className = ''; ring.style.opacity = 0; open = false; setSel(null); clearTimeout(timer); timer = null; }
+function startRing(x, y){
+  const arc = $('arc');
+  ring.style.left = x + 'px'; ring.style.top = y + 'px';
+  arc.style.transition = 'none'; arc.style.strokeDashoffset = 119.4;
+  ringT = setTimeout(() => {   // quick taps never see it
+    ring.classList.add('on'); void arc.getBoundingClientRect();
+    arc.style.transition = `stroke-dashoffset ${HOLD - 200}ms cubic-bezier(.4,0,1,1)`; arc.style.strokeDashoffset = 0;
+  }, 200);
+}
+function stopRing(){ clearTimeout(ringT); ringT = null; ring.classList.remove('on'); }
+function drawMenu(){
+  drawT = null; if (!armed || flicking) return;
+  open = true;
+  // Keep the menu inside the browser, like the real app keeps it on screen.
+  mcx = Math.min(Math.max(down.x, MC), Math.max(MC, pad.clientWidth - MC));
+  mcy = Math.min(Math.max(down.y, MC), Math.max(MC, pad.clientHeight - MC));
+  menu.style.left = mcx + 'px'; menu.style.top = mcy + 'px';
+  menu.className = ''; void menu.offsetWidth; menu.className = 'open';
+  layoutOuter(0);
+  log('round menu drawn'); show();
+}
+function closeMenu(picked){
+  clearTimeout(timer); timer = null; clearTimeout(drawT); drawT = null; stopRing();
+  const wasOpen = open; open = armed = flicking = false;
+  if (wasOpen && picked && !reduce.matches) {
+    const el = sel.ring === 'i' ? dot : obs[sel.i];
+    el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop');
+    setTimeout(() => { menu.className = 'out'; setTimeout(() => { menu.className = ''; setSel(null); }, 160); }, 90);
+  } else { menu.className = ''; setSel(null); }
+}
+function flickBadge(text){
+  const b = $('flickb'); b.textContent = text; b.style.left = down.x + 'px'; b.style.top = down.y + 'px';
+  b.classList.add('show'); requestAnimationFrame(() => requestAnimationFrame(() => b.classList.remove('show')));
+}
 function tapAt(e){
   const el = document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-act]');
   if (!el || !pad.contains(el)) return;
@@ -393,22 +499,19 @@ function tapAt(e){
 
 pad.addEventListener('pointerdown', e => {
   if (shot.on) { shotDown(e); return; }
-  if (down) { closeMenu(); down = null; }   // a lost release never leaves the pad stuck
+  if (down) { closeMenu(false); down = null; }   // a lost release never leaves the pad stuck
   const p = local(e);
   down = {x: p.x, y: p.y, id: e.pointerId, t: performance.now(), e};
   st.lastType = e.pointerType; st.maxDrift = 0;
   if (e.pointerType === 'touch') { st.nTouch++; st.compatWatch = performance.now(); } else st.nMouse++;
   try { pad.setPointerCapture(e.pointerId); } catch {}
-  ring.style.left = p.x + 'px'; ring.style.top = p.y + 'px'; ring.className = 'go';
+  startRing(p.x, p.y);
   log(`press as ${e.pointerType} at ${Math.round(p.x)},${Math.round(p.y)}`);
   timer = setTimeout(() => {
-    timer = null; open = true; ring.className = ''; ring.style.opacity = 0;
-    // Keep the menu inside the browser, like the real app keeps it on screen.
-    mcx = Math.min(Math.max(down.x, 125), Math.max(125, pad.clientWidth - 125));
-    mcy = Math.min(Math.max(down.y, 125), Math.max(125, pad.clientHeight - 125));
-    menu.style.left = mcx + 'px'; menu.style.top = mcy + 'px'; menu.style.display = 'block';
+    timer = null; armed = true; stopRing();
     navigator.vibrate?.(15);
-    log('held 0.5 s: round menu opened'); show();
+    log('held 0.5 s: armed (flick now, or wait for the menu)');
+    drawT = setTimeout(drawMenu, DRAW_DELAY);
   }, HOLD);
   show();
 });
@@ -416,22 +519,32 @@ pad.addEventListener('pointermove', e => {
   if (shot.on) { shotMove(e); return; }
   if (!down || e.pointerId !== down.id) return;
   const p = local(e), d = Math.hypot(p.x - down.x, p.y - down.y);
-  if (!open) {
+  if (!armed) {
     st.maxDrift = Math.max(st.maxDrift, d);
-    if (timer && d > MOVE) { clearTimeout(timer); timer = null; ring.className = ''; ring.style.opacity = 0; log(`moved ${Math.round(d)} px before 0.5 s: treated as a drag`); show(); }
-  } else setSel(pick(p.x, p.y));
+    if (timer && d > MOVE) { clearTimeout(timer); timer = null; stopRing(); log(`moved ${Math.round(d)} px before 0.5 s: treated as a drag`); show(); }
+    return;
+  }
+  if (!open && !flicking && d > FLICK) { flicking = true; clearTimeout(drawT); drawT = null; log('flick: moved off before the menu drew'); }
+  if (open) { setSel(pick(p.x, p.y)); layoutOuter((d - REVEAL0) / (REACH - REVEAL0)); }
 });
 function end(e, cancelled){
   if (!down || e.pointerId !== down.id) return;
   const held = Math.round(performance.now() - down.t);
-  if (open) {
-    const p = local(e), i = pick(p.x, p.y);
-    closeMenu();
-    if (i == null) { log(`lifted without sliding after ${held} ms: cancelled`); toast('Cancelled'); }
-    else { const r = ACT[MENU[i][1]](); st.nAct++; log(`menu: ${MENU[i][2]} -> ${r}`); toast(r); }
+  if (armed) {
+    const p = local(e), choice = pick(p.x, p.y), wasFlick = flicking, wasOpen = open;
+    if (choice && !cancelled) {
+      if (!wasOpen) setSel(null);
+      closeMenu(true);
+      const it = item(choice), r = ACT[it[1]](); st.nAct++;
+      log(`${wasFlick ? 'flick' : 'menu'}: ${it[2]} -> ${r}`);
+      if (wasFlick && !wasOpen) flickBadge(it[2]); else toast(r);
+    } else {
+      closeMenu(false);
+      log(`lifted without sliding after ${held} ms: cancelled`); toast('Cancelled');
+    }
   } else {
     const wasTap = !cancelled && timer !== null;
-    closeMenu();
+    closeMenu(false);
     log(`${cancelled ? 'cancelled by the system' : 'lifted'} after ${held} ms, drift ${Math.round(st.maxDrift)} px`);
     if (wasTap) tapAt(e);   // a quick press is a normal tap
   }
