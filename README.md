@@ -28,14 +28,14 @@ mkdir -p ~/Desktop/Projects && cd ~/Desktop/Projects && git clone https://github
 
 The installer builds the app, puts **HoldMenu** in Applications, sets it to start when you log in, and opens it. It may ask for your Mac password to copy the app into Applications.
 
-**3. Allow Accessibility (first time only).** macOS asks to give HoldMenu Accessibility access. Click **Open System Settings** and turn on **HoldMenu**. A couple of seconds later the hold menu switches on by itself; look for the ◎ icon in the menu bar.
+**3. Allow Accessibility (first time only).** macOS asks to give HoldMenu Accessibility access. Click **Open System Settings** and turn on **HoldMenu**. A couple of seconds later the hold menu switches on by itself; look for the petal icon (six petals round a dot) in the menu bar.
 
 Then try it: in Safari, press and hold still for half a second, slide towards a button, and lift.
 
 ### Using it
 
-- The ◎ menu bar icon has **Hold menu on** (to turn it on or off), **Settings…** (⌘,), **Take screenshot…**, **Edit menus…**, **Open test window**, **Show log**, the two permission settings, and **Quit**.
-- The first time it opens, a short **welcome** walks you through it: a live demo, the Accessibility permission (its status updates as you allow it), a practice pad where you can try a hold without running anything, and where to find HoldMenu afterwards. **Welcome & how to use…** in the ◎ menu shows it again.
+- The petal menu bar icon has **Hold menu on** (to turn it on or off), **Settings…** (⌘,), **Welcome & how to use…**, **Take screenshot…**, a **Troubleshooting** submenu (Edit menus, Rebuild automatic menus, Open test window, Show log, and the two permission settings), and **Quit**.
+- The first time it opens, a short **welcome** walks you through it: a live demo, the Accessibility permission (its status updates as you allow it), a practice pad where you can try a hold without running anything, and where to find HoldMenu afterwards. **Welcome & how to use…** in the menu bar menu shows it again.
 - **Settings…** opens a window with three tabs. Changes apply the next time you hold:
   - **Appearance:** a live preview of the menu; primary colour (the pick, hold ring and flick badge; eight presets or any colour); secondary colour (icons and labels: automatic or custom); System, Light or Dark mode; Frosted or Clear glass; Small, Standard or Large size; whether the app's icon shows in the middle.
   - **Behaviour:** hold time, the hold ring, flick, automatic menus, haptic feedback and animations. Hold time, flick and automatic menus set here take priority over menus.json.
@@ -43,7 +43,7 @@ Then try it: in Safari, press and hold still for half a second, slide towards a 
 - The first screenshot asks for **Screen Recording** permission. Turn on HoldMenu under **System Settings → Privacy & Security → Screen Recording**, or screenshots show only the desktop.
 - **Update** to the latest version: `cd ~/Desktop/Projects/HoldMenu && git pull && ./install.sh`
 - **Remove** it: `cd ~/Desktop/Projects/HoldMenu && ./uninstall.sh`. Your menus.json is kept.
-- If the hold menu stops working after an update, macOS may have reset the permission. Open **System Settings → Privacy & Security → Accessibility**, remove HoldMenu with the **–** button, then choose **Hold menu on** in the ◎ menu and allow it again.
+- If the hold menu stops working after an update, macOS may have reset the permission. Open **System Settings → Privacy & Security → Accessibility**, remove HoldMenu with the **–** button, then choose **Hold menu on** in the menu bar menu and allow it again.
 
 ## What it does
 
@@ -53,7 +53,7 @@ Then try it: in Safari, press and hold still for half a second, slide towards a 
   - Each app gets its own menu, picked by the window under your finger. You can edit every menu (see below).
   - The menu is a small disc of Apple's Liquid Glass (macOS 26; frosted glass on older versions) with an icon for each action and the app's own icon in the middle. A pink dot glides to the action you point at and its name replaces the app icon. Outer-ring actions bead off the disc's edge as glass bubbles when you reach for them. A light trackpad tick plays as the selection moves. Set `"icon"` on an action in menus.json to choose its SF Symbol.
   - The Dock, menu bar and Control Center are left alone, so their own long-press menus still work.
-- **Screenshot of an area, in the shape you want.** Choose **Shot** from the hold menu (or **Take screenshot…** in the ◎ menu). The screen dims and a row of shapes appears: Free, 1:1, 4:3, 3:2, 16:9, 9:16, 4:5. Pick one (or press 1–7), then drag over the area; the selection keeps that shape. On release it's saved to the Desktop as a PNG, copied to the clipboard, and a preview shows in the corner for a few seconds (click it to open). Esc cancels. Your last shape is remembered.
+- **Screenshot of an area, in the shape you want.** Choose **Shot** from the hold menu (or **Take screenshot…** in the menu bar menu). The screen dims and a row of shapes appears: Free, 1:1, 4:3, 3:2, 16:9, 9:16, 4:5. Pick one (or press 1–7), then drag over the area; the selection keeps that shape. On release it's saved to the Desktop as a PNG, copied to the clipboard, and a preview shows in the corner for a few seconds (click it to open). Esc cancels. Your last shape is remembered.
 - **Normal clicks still work.** A press is held back for up to 0.5 s. If you let go or drag before then, the click or drag is replayed to the app unchanged.
 - **Test window.** It shows touch dots, a hold ring, two-finger swipe tab switching, and a log of every touch, click, and gesture. The log is also written to `~/touch-log.txt`.
 
@@ -82,7 +82,7 @@ Apps without a menu of their own get one built from their menu bar. For example,
 - **Two rings:** the 7 best commands go on the inner ring and the next 8 on the outer ring. Menus saved before the outer ring existed keep their inner ring exactly as it was and get an outer ring added.
 - **Which commands:** HoldMenu prefers commands that have a keyboard shortcut and commands from the app's own menus, such as Clip, Image or Track. It skips Copy and Paste (they work everywhere already), app housekeeping (Quit, Settings, Print, Window) and anything that throws things away (Delete, Trash, Clear, Reset).
 - **Ready before you hold:** each menu is built in the background the first time the app comes to the front, in about 0.1–0.5 s. Until then you get the everyday menu above.
-- **Positions never change:** a menu is saved to `~/Library/Application Support/HoldMenu/auto-menus.json` and stays the same from then on, so each action keeps its direction. **Rebuild automatic menus** in the ◎ menu starts over, for example after an app update.
+- **Positions never change:** a menu is saved to `~/Library/Application Support/HoldMenu/auto-menus.json` and stays the same from then on, so each action keeps its direction. **Troubleshooting → Rebuild automatic menus** in the menu bar menu starts over, for example after an app update.
 - **Commands without a shortcut work too:** HoldMenu presses the real menu item. If its title has changed (Undo Typing becomes Undo Paste), it finds it by its first word, or sends the shortcut.
 - **Your menus win:** add an app to menus.json to use your own actions instead. Set `"autoMenus": false` at the top of menus.json to use the everyday menu for every unlisted app.
 - **Check what an app would get**, without saving anything: `.build/debug/HoldMenu --auto-menu "App Name"`.
@@ -116,7 +116,7 @@ If the file has a mistake, the built-in menus are used and the log says what's w
 
 ## Run it for development
 
-Requires macOS 13+ and Swift 5.9+ (Xcode or the Command Line Tools). Quit the installed app first (◎ menu → Quit) so the two don't both catch your holds.
+Requires macOS 13+ and Swift 5.9+ (Xcode or the Command Line Tools). Quit the installed app first (menu bar icon → Quit) so the two don't both catch your holds.
 
 ```bash
 swift run

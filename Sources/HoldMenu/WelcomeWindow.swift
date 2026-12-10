@@ -633,8 +633,8 @@ private struct DonePage: View {
                 .padding(.top, 22)
 
             VStack(spacing: 12) {
-                TipRow(symbol: "circle.circle", accent: accent, title: "It lives in your menu bar",
-                       text: "Click the ring icon to pause it or open Settings (⌘,).")
+                TipRow(symbol: "petal", accent: accent, title: "It lives in your menu bar",
+                       text: "Click the petal icon to pause it or open Settings (⌘,).")
                 TipRow(symbol: "wind", accent: accent, title: "Flick when you know the way",
                        text: "Hold, then flick towards an action. It runs before the menu even draws.")
                 if !model.axOK {
@@ -678,7 +678,9 @@ private struct TipRow: View {
     let text: String
     var body: some View {
         HStack(spacing: 13) {
-            Image(systemName: symbol)
+            Group {
+                if symbol == "petal" { MenuBarGlyph(size: 17) } else { Image(systemName: symbol) }
+            }
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(accent)
                 .frame(width: 34, height: 34)
@@ -702,8 +704,7 @@ private struct MenuBarMock: View {
         VStack(alignment: .trailing, spacing: 6) {
             HStack(spacing: 15) {
                 Spacer()
-                Image(systemName: "circle.circle")
-                    .font(.system(size: 14, weight: .semibold))
+                MenuBarGlyph(size: 16)
                     .foregroundStyle(.white)
                     .frame(width: 30, height: 22)
                     .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(accent))

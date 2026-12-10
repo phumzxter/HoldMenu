@@ -517,13 +517,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         if let button = item.button {
-            button.image = NSImage(systemSymbolName: "circle.circle", accessibilityDescription: "HoldMenu")
-            button.image?.isTemplate = true
+            button.image = MenuBarIcon.image()
+            button.toolTip = "HoldMenu"
         }
         let menu = NSMenu()
         let toggle = NSMenuItem(title: "Hold menu on", action: #selector(menuToggle), keyEquivalent: "")
         toggle.target = self
         menu.addItem(toggle)
+        menu.addItem(.separator())
         let settings = NSMenuItem(title: "Settings…", action: #selector(openSettings), keyEquivalent: ",")
         settings.target = self
         menu.addItem(settings)
@@ -531,17 +532,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         welcome.target = self
         menu.addItem(welcome)
         menu.addItem(.separator())
-        for (title, sel) in [("Take screenshot…", #selector(takeScreenshot)),
-                             ("Edit menus…", #selector(editMenusTapped)),
+        let shot = NSMenuItem(title: "Take screenshot…", action: #selector(takeScreenshot), keyEquivalent: "")
+        shot.target = self
+        menu.addItem(shot)
+        // Tools for when something isn't working, kept out of the way.
+        let help = NSMenu()
+        for (title, sel) in [("Edit menus…", #selector(editMenusTapped)),
                              ("Rebuild automatic menus", #selector(rebuildAutoMenus)),
                              ("Open test window", #selector(openTestWindow)),
                              ("Show log", #selector(showLog)),
+                             ("-", nil),
                              ("Accessibility settings…", #selector(openAccessibilitySettings)),
-                             ("Screen Recording settings…", #selector(openScreenRecordingSettings))] {
+                             ("Screen Recording settings…", #selector(openScreenRecordingSettings))] as [(String, Selector?)] {
+            if title == "-" { help.addItem(.separator()); continue }
             let mi = NSMenuItem(title: title, action: sel, keyEquivalent: "")
             mi.target = self
-            menu.addItem(mi)
+            help.addItem(mi)
         }
+        let helpItem = NSMenuItem(title: "Troubleshooting", action: nil, keyEquivalent: "")
+        helpItem.submenu = help
+        menu.addItem(helpItem)
         // Downloaded copies set "open at login" here; install.sh already adds a login item of its own.
         if !FileManager.default.fileExists(atPath: NSHomeDirectory() + "/Library/LaunchAgents/com.phumzxter.HoldMenu.plist") {
             menu.addItem(.separator())
