@@ -240,6 +240,9 @@ private struct GeneralTab: View {
     @State private var on = GlobalHold.shared.isRunning
     @State private var login = SMAppService.mainApp.status == .enabled
     @State private var confirmReset = false
+    @State private var autoUpdate = Updates.autoCheck
+    @State private var checking = false
+    @State private var updateStatus: String?
     private let tick = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
     private var app: AppDelegate? { NSApp.delegate as? AppDelegate }
 
@@ -262,6 +265,29 @@ private struct GeneralTab: View {
             Section("Menus") {
                 LabeledContent("Menus file (advanced)") { Button("Open menus.json") { app?.editMenusTapped() } }
                 LabeledContent("Automatic menus") { Button("Rebuild") { app?.rebuildAutoMenus() } }
+            }
+            Section("Updates") {
+                Toggle("Check for updates automatically", isOn: Binding(get: { autoUpdate }, set: {
+                    autoUpdate = $0
+                    Updates.autoCheck = $0
+                }))
+                LabeledContent("HoldMenu \(Updates.currentVersion ?? "(development build)")") {
+                    HStack(spacing: 8) {
+                        if let r = Updates.shared.available {
+                            Button("Get \(r.version)…") { NSWorkspace.shared.open(r.url) }
+                        }
+                        Button(checking ? "Checking…" : "Check now") {
+                            checking = true
+                            Updates.shared.check { result in
+                                updateStatus = result
+                                checking = false
+                            }
+                        }
+                        .disabled(checking)
+                    }
+                }
+                Text(updateStatus ?? "Once a day, HoldMenu asks GitHub for the latest version number. Nothing about you is sent.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
             Section("Permissions") {
                 LabeledContent("Accessibility (needed)") { Button("Open…") { app?.openAccessibilitySettings() } }

@@ -474,6 +474,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var pauseMenuItem: NSMenuItem?
     var resumeItem: NSMenuItem?
     var pauseTimer: Timer?
+    var updateItem: NSMenuItem?
     var perAppTarget: NSRunningApplication?
     var permissionTimer: Timer?
 
@@ -526,6 +527,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             button.toolTip = "HoldMenu"
         }
         let menu = NSMenu()
+        let update = NSMenuItem(title: "Update available", action: #selector(openUpdate), keyEquivalent: "")
+        update.target = self
+        update.isHidden = true
+        menu.addItem(update)
+        updateItem = update
         let toggle = NSMenuItem(title: "Hold menu on", action: #selector(menuToggle), keyEquivalent: "")
         toggle.target = self
         menu.addItem(toggle)
@@ -599,6 +605,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if wantOn { turnOnWhenAllowed(prompt: !firstLaunch) } else { updateToggle() }
         // First launch: say hello and explain the permission, rather than a bare system prompt.
         if firstLaunch { WelcomeWindowController.shared.show() }
+        WhatsNew.showIfUpdated()   // after an update: a short card of what changed
+        Updates.shared.onChange = { [weak self] in self?.refreshUpdateItem() }
+        Updates.shared.start()
     }
 
     // Starts the hold menu, asking for Accessibility first if needed and waiting until it's granted.
@@ -688,6 +697,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             Prefs.pausedUntil = nil
         }
         updateToggle()
+    }
+
+    func refreshUpdateItem() {
+        guard let item = updateItem else { return }
+        if let r = Updates.shared.available {
+            item.title = "Update available: HoldMenu \(r.version)…"
+            item.image = NSImage(systemSymbolName: "arrow.down.circle.fill", accessibilityDescription: nil)
+            item.isHidden = false
+        } else {
+            item.isHidden = true
+        }
+    }
+
+    @objc func openUpdate() {
+        if let r = Updates.shared.available { NSWorkspace.shared.open(r.url) }
     }
 
     @objc func toggleThisApp() {
