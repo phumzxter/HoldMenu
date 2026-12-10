@@ -60,7 +60,7 @@ final class GlassMenuView: RoundMenuDrawView {
             pick.shadowOffset = .zero
             content.layer?.addSublayer(pick)
             outerDots.append(pick)
-            let icon = Self.iconView(for: action, box: s, iconSize: 11 * Prefs.scale)
+            let icon = Self.iconView(for: action, box: s, iconSize: 12.5 * Prefs.scale)
             content.addSubview(icon)
             g.contentView = content
             g.isHidden = true
@@ -95,7 +95,7 @@ final class GlassMenuView: RoundMenuDrawView {
         for (i, action) in actions.enumerated() {
             let a = Self.angle(i, count: actions.count)
             let p = NSPoint(x: dc.x + Self.ringRadius * cos(a), y: dc.y + Self.ringRadius * sin(a))
-            let v = Self.iconView(for: action, box: ds, iconSize: 14 * Prefs.scale)
+            let v = Self.iconView(for: action, box: ds, iconSize: 16.5 * Prefs.scale)
             v.frame.origin = NSPoint(x: p.x - ds / 2, y: p.y - ds / 2)
             discContent.addSubview(v)
             iconViews.append(v)
@@ -110,7 +110,7 @@ final class GlassMenuView: RoundMenuDrawView {
         let w = 2 * (Self.ringRadius - ds / 2) + 8
         nameLabel.frame = NSRect(x: dc.x - w / 2, y: dc.y - 15, width: w, height: 30)
         nameLabel.alignment = .center
-        nameLabel.font = .systemFont(ofSize: 11 * Prefs.scale, weight: .semibold)
+        nameLabel.font = .systemFont(ofSize: 12 * Prefs.scale, weight: .semibold)
         nameLabel.textColor = Self.ink
         nameLabel.maximumNumberOfLines = 2
         nameLabel.lineBreakMode = .byTruncatingTail
@@ -270,7 +270,7 @@ final class GlassMenuView: RoundMenuDrawView {
         let ratio = action.kind == .screenshot ? action.shotRatio : nil
         if let name = MenuIcons.symbolName(for: action),
            let img = NSImage(systemSymbolName: name, accessibilityDescription: action.name)?
-            .withSymbolConfiguration(.init(pointSize: ratio == nil ? iconSize : iconSize - 2, weight: .medium)) {
+            .withSymbolConfiguration(.init(pointSize: ratio == nil ? iconSize : iconSize - 2.5, weight: .semibold)) {
             let iv = NSImageView(image: img)
             iv.contentTintColor = Self.ink
             let sz = img.size
@@ -279,7 +279,7 @@ final class GlassMenuView: RoundMenuDrawView {
             v.addSubview(iv)
             if let ratio = ratio {
                 let t = NSTextField(labelWithString: ratio)
-                t.font = .systemFont(ofSize: 7, weight: .bold)
+                t.font = .systemFont(ofSize: 7.5, weight: .heavy)
                 t.textColor = Self.ink
                 t.alignment = .center
                 t.frame = NSRect(x: 0, y: box / 2 - 13, width: box, height: 10)

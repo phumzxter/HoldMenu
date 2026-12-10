@@ -290,7 +290,7 @@ private struct Backdrop: View {
     var body: some View {
         ZStack {
             Color(nsColor: .windowBackgroundColor)
-            RadialGradient(colors: [accent.opacity(0.22), accent.opacity(0)],
+            RadialGradient(colors: [accent.opacity(0.09), accent.opacity(0)],
                            center: UnitPoint(x: 0.5, y: -0.08), startRadius: 0, endRadius: 430)
             RadialGradient(colors: [Color.indigo.opacity(0.10), Color.indigo.opacity(0)],
                            center: UnitPoint(x: 1.05, y: 1.05), startRadius: 0, endRadius: 360)
@@ -383,7 +383,7 @@ private struct StepChip: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(title).font(.system(size: 13, weight: .semibold))
                 Text(text)
-                    .font(.system(size: 11))
+                    .font(.system(size: 12))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -393,9 +393,9 @@ private struct StepChip: View {
         .padding(.vertical, 10)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(RoundedRectangle(cornerRadius: 14, style: .continuous)
-            .fill(active ? AnyShapeStyle(accent.opacity(0.13)) : AnyShapeStyle(Color.primary.opacity(0.045))))
+            .fill(Color.primary.opacity(active ? 0.085 : 0.035)))
         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
-            .strokeBorder(active ? accent.opacity(0.45) : Color.primary.opacity(0.06), lineWidth: 1))
+            .strokeBorder(Color.primary.opacity(active ? 0.16 : 0.05), lineWidth: 1))
     }
 }
 
@@ -650,17 +650,12 @@ private struct DonePage: View {
                     .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.orange.opacity(0.12)))
                 } else {
                     TipRow(symbol: "paintpalette", accent: accent, title: "Make it yours",
-                           text: "Pick the colour, the size and each app's actions in Settings.")
+                           text: "Colour, size and each app's actions are in Settings (⌘,).")
                 }
             }
             .frame(width: stageWidth)
             .padding(.top, 18)
 
-            Button("Open Settings…") { SettingsWindowController.shared.show() }
-                .buttonStyle(.plain)
-                .foregroundStyle(accent)
-                .font(.system(size: 13, weight: .medium))
-                .padding(.top, 14)
             Spacer(minLength: 0)
         }
         .onAppear {
@@ -684,11 +679,11 @@ private struct TipRow: View {
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(accent)
                 .frame(width: 34, height: 34)
-                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(accent.opacity(0.13)))
+                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.primary.opacity(0.06)))
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.system(size: 13, weight: .semibold))
+                Text(title).font(.system(size: 13.5, weight: .semibold))
                 Text(text)
-                    .font(.system(size: 12))
+                    .font(.system(size: 12.5))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -775,30 +770,7 @@ struct PetalMark: View {
 
 // MARK: - The real menu, on a stage (AppKit)
 
-// A colourful backdrop, so the glass has something to bend and blur.
-private func makeStageBackdrop(size: NSSize) -> NSView {
-    let v = NSView(frame: NSRect(origin: .zero, size: size))
-    v.wantsLayer = true
-    let g = CAGradientLayer()
-    g.frame = v.bounds
-    g.colors = [Prefs.accent.withAlphaComponent(0.85).cgColor,
-                NSColor.systemIndigo.withAlphaComponent(0.8).cgColor,
-                NSColor.systemTeal.withAlphaComponent(0.75).cgColor]
-    g.locations = [0, 0.55, 1]
-    g.startPoint = CGPoint(x: 0, y: 1)
-    g.endPoint = CGPoint(x: 1, y: 0)
-    v.layer?.backgroundColor = NSColor(white: 0.12, alpha: 1).cgColor
-    v.layer?.addSublayer(g)
-    let w = size.width, h = size.height
-    for (x, y, r, a) in [(0.14, 0.72, 58.0, 0.22), (0.86, 0.24, 76.0, 0.18), (0.70, 0.86, 30.0, 0.26), (0.30, 0.16, 22.0, 0.2)] {
-        let blob = CALayer()
-        blob.frame = CGRect(x: w * x - r, y: h * y - r, width: 2 * r, height: 2 * r)
-        blob.cornerRadius = r
-        blob.backgroundColor = NSColor.white.withAlphaComponent(a).cgColor
-        g.addSublayer(blob)
-    }
-    return v
-}
+private func makeStageBackdrop(size: NSSize) -> NSView { makeMenuBackdrop(size: size) }
 
 private func samePick(_ a: RingPick?, _ b: RingPick?) -> Bool {
     switch (a, b) {

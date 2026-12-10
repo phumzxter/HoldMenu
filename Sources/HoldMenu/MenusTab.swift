@@ -379,7 +379,7 @@ private struct ActionRowView: View {
             Image(systemName: symbol)
                 .font(.system(size: 13, weight: .medium))
                 .frame(width: 22)
-                .foregroundStyle(Color(nsColor: Prefs.accent))
+                .foregroundStyle(.secondary)
             TextField("Name", text: $name, onCommit: { commit() })
                 .textFieldStyle(.plain)
                 .onAppear { name = row.a.name }
@@ -536,16 +536,7 @@ private struct EditablePreview: NSViewRepresentable {
         host.appearance = Prefs.appearance
         let w = max(host.bounds.width, 460), h = max(host.bounds.height, 200)
 
-        let backdrop = NSView(frame: NSRect(x: 0, y: 0, width: w, height: h))
-        backdrop.wantsLayer = true
-        let g = CAGradientLayer()
-        g.frame = backdrop.bounds
-        g.colors = [Prefs.accent.withAlphaComponent(0.5).cgColor,
-                    NSColor.systemIndigo.withAlphaComponent(0.42).cgColor,
-                    NSColor.systemTeal.withAlphaComponent(0.38).cgColor]
-        g.startPoint = CGPoint(x: 0, y: 0)
-        g.endPoint = CGPoint(x: 1, y: 1)
-        backdrop.layer?.addSublayer(g)
+        let backdrop = makeMenuBackdrop(size: NSSize(width: w, height: h))
         host.addSubview(backdrop)
 
         let innerActs = MenuConfigStore.resolve(inner)

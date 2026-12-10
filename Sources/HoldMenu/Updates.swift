@@ -162,7 +162,7 @@ struct WhatsNewView: View {
                             .font(.system(size: 16, weight: .semibold))
                             .foregroundStyle(accent)
                             .frame(width: 34, height: 34)
-                            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(accent.opacity(0.13)))
+                            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.primary.opacity(0.06)))
                         VStack(alignment: .leading, spacing: 2) {
                             Text(items[i].title).font(.system(size: 13.5, weight: .semibold))
                             Text(items[i].text).font(.system(size: 12.5)).foregroundStyle(.secondary)

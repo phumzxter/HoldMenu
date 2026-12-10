@@ -5,16 +5,35 @@ import ServiceManagement
 // The Settings window, opened from the menu bar icon (Settings…, ⌘,).
 final class SettingsWindowController {
     static let shared = SettingsWindowController()
-    private var window: NSWindow?
+    private(set) var window: NSWindow?
 
+    // A Mac-style preferences window: a toolbar of tabs with icons, the window named after the tab.
     func show() {
         if window == nil {
-            let host = NSHostingController(rootView: SettingsView())
-            let w = NSWindow(contentViewController: host)
-            w.title = "HoldMenu Settings"
+            let tabs = NSTabViewController()
+            tabs.tabStyle = .toolbar
+            // Each tab is as tall as it needs; the window glides between them.
+            let pages: [(String, String, CGFloat, AnyView)] = [
+                ("Appearance", "paintpalette", 548, AnyView(AppearanceTab())),
+                ("Menus", "circle.grid.cross", 620, AnyView(MenusTab())),
+                ("Behaviour", "hand.tap", 565, AnyView(BehaviourTab())),
+                ("General", "gearshape", 620, AnyView(GeneralTab())),
+            ]
+            for (title, symbol, height, view) in pages {
+                let host = NSHostingController(rootView: view.frame(width: 500, height: height))
+                host.sizingOptions = []
+                host.preferredContentSize = NSSize(width: 500, height: height)
+                host.title = title
+                let item = NSTabViewItem(viewController: host)
+                item.label = title
+                item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: title)
+                tabs.addTabViewItem(item)
+            }
+            let w = NSWindow(contentViewController: tabs)
             w.styleMask = [.titled, .closable, .miniaturizable]
+            w.toolbarStyle = .preference
+            w.title = "Appearance"
             w.isReleasedWhenClosed = false
-            w.setContentSize(NSSize(width: 500, height: 640))
             w.center()
             window = w
         }
@@ -49,14 +68,15 @@ private struct AppearanceTab: View {
     var body: some View {
         Form {
             Section {
-                MenuPreview(token: [accent, iconMode, iconHex, theme, glass, size, "\(showAppIcon)"].joined(separator: "|"))
+                MenuPreview(token: [accent, iconMode, iconHex, theme, glass, size, "\(showAppIcon)"].joined(separator: "|"),
+                            width: 468, height: 210)
                     .frame(maxWidth: .infinity)
-                    .frame(height: 230)
+                    .frame(height: 210)
                     .listRowInsets(EdgeInsets())
             }
 
-            Section("Colours") {
-                LabeledContent("Primary colour") {
+            Section {
+                LabeledContent("Accent colour") {
                     HStack(spacing: 7) {
                         ForEach(Prefs.accentPresets, id: \.hex) { p in
                             Swatch(hex: p.hex, selected: accent.uppercased() == p.hex) { accent = p.hex }
@@ -64,24 +84,20 @@ private struct AppearanceTab: View {
                         }
                         ColorPicker("", selection: hexBinding($accent), supportsOpacity: false)
                             .labelsHidden()
+                            .frame(width: 30)
                             .help("Any colour")
                     }
                 }
-                Text("Used for the picked action, the hold ring and the flick badge.")
-                    .font(.caption).foregroundStyle(.secondary)
-
-                Picker("Secondary colour", selection: $iconMode) {
-                    Text("Automatic").tag("auto")
+                Picker("Icon colour", selection: $iconMode) {
+                    Text("Automatic (follows light or dark)").tag("auto")
                     Text("Custom").tag("custom")
                 }
                 if iconMode == "custom" {
-                    ColorPicker("Icon and label colour", selection: hexBinding($iconHex), supportsOpacity: false)
+                    ColorPicker("Custom icon colour", selection: hexBinding($iconHex), supportsOpacity: false)
                 }
-                Text("Automatic follows light or dark mode.")
-                    .font(.caption).foregroundStyle(.secondary)
             }
 
-            Section("Look") {
+            Section {
                 Picker("Mode", selection: $theme) {
                     Text("System").tag("system")
                     Text("Light").tag("light")
@@ -145,24 +161,7 @@ struct MenuPreview: NSViewRepresentable {
         host.appearance = Prefs.appearance
 
         let w = width, h = height
-        // A colourful backdrop, so you can see the glass bend and blur what's behind it.
-        let backdrop = NSView(frame: NSRect(x: 0, y: 0, width: w, height: h))
-        backdrop.wantsLayer = true
-        let g = CAGradientLayer()
-        g.frame = backdrop.bounds
-        g.colors = [Prefs.accent.withAlphaComponent(0.55).cgColor,
-                    NSColor.systemIndigo.withAlphaComponent(0.45).cgColor,
-                    NSColor.systemTeal.withAlphaComponent(0.4).cgColor]
-        g.startPoint = CGPoint(x: 0, y: 0)
-        g.endPoint = CGPoint(x: 1, y: 1)
-        backdrop.layer?.addSublayer(g)
-        for (x, y, r) in [(0.19, 0.65, 46.0), (0.81, 0.3, 60.0), (0.64, 0.83, 26.0)].map({ (w * $0.0, h * $0.1, $0.2) }) {
-            let dot = CALayer()
-            dot.frame = CGRect(x: x - r, y: y - r, width: 2 * r, height: 2 * r)
-            dot.cornerRadius = r
-            dot.backgroundColor = NSColor.white.withAlphaComponent(0.35).cgColor
-            backdrop.layer?.addSublayer(dot)
-        }
+        let backdrop = makeMenuBackdrop(size: NSSize(width: w, height: h))
         host.addSubview(backdrop)
 
         let actions = MenuConfigStore.shared.actions(for: "com.apple.Safari")
@@ -319,14 +318,21 @@ enum SettingsSnapshot {
                                          ("general", AnyView(GeneralTab()))]
         var windows: [NSWindow] = []
         for (i, (_, view)) in tabs.enumerated() {
-            let w = NSWindow(contentViewController: NSHostingController(rootView: view.frame(width: 500, height: 600)))
+            let w = NSWindow(contentViewController: NSHostingController(rootView: view.frame(width: 500, height: 620)))
             w.title = "HoldMenu Settings"
             w.styleMask = [.titled, .closable]
             w.setFrameOrigin(NSPoint(x: 80 + i * 30, y: 80 + i * 30))
             w.orderFrontRegardless()
             windows.append(w)
         }
+        // The real window too, toolbar and all.
+        SettingsWindowController.shared.show()
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+            if let w = SettingsWindowController.shared.window,
+               let img = CGWindowListCreateImage(.null, .optionIncludingWindow, CGWindowID(w.windowNumber), [.boundsIgnoreFraming]) {
+                try? NSBitmapImageRep(cgImage: img).representation(using: .png, properties: [:])?
+                    .write(to: URL(fileURLWithPath: dir + "/window.png"))
+            }
             for (i, w) in windows.enumerated() {
                 if let img = CGWindowListCreateImage(.null, .optionIncludingWindow, CGWindowID(w.windowNumber), [.boundsIgnoreFraming]) {
                     try? NSBitmapImageRep(cgImage: img).representation(using: .png, properties: [:])?
