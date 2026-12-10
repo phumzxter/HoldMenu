@@ -194,17 +194,6 @@ struct MenusTab: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-            if model.selected != "default" {
-                Toggle(isOn: Binding(get: { model.enabled }, set: { model.setEnabled($0) })) {
-                    Text("Use HoldMenu in \(model.selectedName)")
-                }
-                .toggleStyle(.switch)
-                .controlSize(.small)
-                .disabled(model.cantSave)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 20)
-                .padding(.bottom, 10)
-            }
             Group {
             EditablePreview(inner: model.inner.map(\.a), outer: model.outer.map(\.a),
                             ring: model.ring, picked: pickedIndex, appID: model.selected, appName: model.selectedName)
@@ -228,7 +217,7 @@ struct MenusTab: View {
             .disabled(!model.enabled)
             .opacity(model.enabled ? 1 : 0.4)
         }
-        .frame(width: 500, height: 600)
+        .frame(width: 500, height: 620)
         .onChange(of: model.ring) { _ in model.picked = nil; recording = nil }
     }
 
@@ -250,11 +239,16 @@ struct MenusTab: View {
                         .tag(app.id)
                     }
                 }
-                .frame(maxWidth: .infinity)
-                Button(model.hasBuiltIn ? "Restore…" : "Use automatic…") { confirmRestore = true }
-                    .disabled(model.isAutomatic || model.cantSave)
-                    .help(model.hasBuiltIn ? "Put back HoldMenu's original menu for this app"
-                                           : "Go back to the menu HoldMenu builds from this app's menu bar")
+                .labelsHidden()
+                .fixedSize()
+                Spacer()
+                if model.selected != "default" {
+                    Toggle(isOn: Binding(get: { model.enabled }, set: { model.setEnabled($0) })) { EmptyView() }
+                        .toggleStyle(.switch)
+                        .labelsHidden()
+                        .disabled(model.cantSave)
+                        .help("Use HoldMenu in \(model.selectedName)")
+                }
             }
             Text(statusLine)
                 .font(.caption)
@@ -262,7 +256,7 @@ struct MenusTab: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(.horizontal, 20)
-        .padding(.top, 16)
+        .padding(.top, 14)
         .padding(.bottom, 12)
         .confirmationDialog(model.hasBuiltIn ? "Restore the original menu for \(model.selectedName)?"
                                              : "Go back to the automatic menu for \(model.selectedName)?",
@@ -307,7 +301,7 @@ struct MenusTab: View {
                     .font(.callout).foregroundStyle(.secondary)
             }
         }
-        .listStyle(.inset(alternatesRowBackgrounds: true))
+        .listStyle(.inset(alternatesRowBackgrounds: false))
         .padding(.horizontal, 12)
         .padding(.top, 8)
     }
@@ -347,8 +341,15 @@ struct MenusTab: View {
             .disabled(model.full || model.cantSave)
 
             Spacer()
-            Text(model.full ? "This ring is full. Remove one to add another." : "Drag to reorder. Clockwise from the top.")
-                .font(.caption).foregroundStyle(.secondary)
+            Text(model.full ? "Ring full" : "Drag to reorder")
+                .font(.caption).foregroundStyle(.tertiary)
+            Spacer()
+            Button(model.hasBuiltIn ? "Restore…" : "Use automatic…") { confirmRestore = true }
+                .buttonStyle(.borderless)
+                .controlSize(.small)
+                .disabled(model.isAutomatic || model.cantSave)
+                .help(model.hasBuiltIn ? "Put back HoldMenu's original menu for this app"
+                                       : "Go back to the menu HoldMenu builds from this app's menu bar")
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 12)

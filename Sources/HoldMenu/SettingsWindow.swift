@@ -82,9 +82,8 @@ private struct AppearanceTab: View {
                             Swatch(hex: p.hex, selected: accent.uppercased() == p.hex) { accent = p.hex }
                                 .help(p.name)
                         }
-                        ColorPicker("", selection: hexBinding($accent), supportsOpacity: false)
-                            .labelsHidden()
-                            .frame(width: 30)
+                        CustomSwatch(hex: $accent,
+                                     selected: !Prefs.accentPresets.contains { $0.hex == accent.uppercased() })
                             .help("Any colour")
                     }
                 }
@@ -125,6 +124,44 @@ private struct AppearanceTab: View {
         Binding(get: { Color(nsColor: NSColor(hex: hex.wrappedValue) ?? petalPink) },
                 set: { hex.wrappedValue = NSColor($0).hexString })
     }
+}
+
+// A rainbow dot, the same size as the presets, that opens the system colour panel.
+private struct CustomSwatch: View {
+    @Binding var hex: String
+    let selected: Bool
+    var body: some View {
+        Button {
+            ColorPanelBridge.shared.open(start: NSColor(hex: hex) ?? .systemPink) { hex = $0.hexString }
+        } label: {
+            ZStack {
+                Circle().fill(AngularGradient(colors: [.red, .orange, .yellow, .green, .cyan, .blue, .purple, .red],
+                                              center: .center))
+                if selected {
+                    Circle().fill(Color(nsColor: NSColor(hex: hex) ?? .gray)).padding(4)
+                }
+            }
+            .frame(width: 18, height: 18)
+            .overlay(Circle().strokeBorder(.primary.opacity(selected ? 0.9 : 0), lineWidth: 2).padding(-3))
+            .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+final class ColorPanelBridge: NSObject {
+    static let shared = ColorPanelBridge()
+    private var onPick: ((NSColor) -> Void)?
+    func open(start: NSColor, onPick: @escaping (NSColor) -> Void) {
+        self.onPick = onPick
+        let panel = NSColorPanel.shared
+        panel.showsAlpha = false
+        panel.color = start
+        panel.setTarget(self)
+        panel.setAction(#selector(changed(_:)))
+        panel.orderFront(nil)
+    }
+    @objc private func changed(_ panel: NSColorPanel) { onPick?(panel.color) }
 }
 
 private struct Swatch: View {
