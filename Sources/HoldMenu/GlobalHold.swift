@@ -74,6 +74,10 @@ class RoundMenuDrawView: NSView {
     var outer: [MenuAction] = []
     var appName = ""
     var appIcon: NSImage?
+    // Actions whose menu item is greyed out in the app right now: drawn faint.
+    var unavailable: Set<Int> = [] { didSet { unavailableChanged() } }
+    var outerUnavailable: Set<Int> = [] { didSet { unavailableChanged() } }
+    func unavailableChanged() {}
     // False when a blurred glass view sits behind this one (the live menu); true for the test window.
     var drawsOwnBackground = true
     var highlighted: Int? {
@@ -312,6 +316,8 @@ final class GlobalHold {
     private var escTap: CFMachPort?          // a keyboard tap that only exists while a hold is armed
     private var escSource: CFRunLoopSource?
     private var beyond = false               // slid far past the menu: letting go cancels
+    private var holdID = 0                   // which hold an availability check belongs to
+    private var unavailable: (inner: Set<Int>, outer: Set<Int>) = ([], [])
 
     private let moveTolerance: CGFloat = 30   // movement allowed before the menu opens
     private var deadZone: CGFloat { 28 * Prefs.scale }   // lift this close to where you pressed = cancel
@@ -381,6 +387,7 @@ final class GlobalHold {
         case .leftMouseDown:
             guard panel == nil, !armed else { return nil }
             if Screenshotter.shared.isActive { return pass }   // dragging out a screenshot area
+            if Prefs.isPaused { return pass }
             // Clicks on this app's own windows are left alone; the test window has its own hold handling.
             if isOverOwnWindow(event.location) { return pass }
             let app = appUnder(event.location)
@@ -423,7 +430,7 @@ final class GlobalHold {
 
         case .leftMouseUp:
             if panel != nil {
-                let pick = selection(event.location)
+                let pick = usable(selection(event.location))
                 closeMenu(picked: pick != nil)
                 disarm()
                 run(pick)
@@ -431,7 +438,7 @@ final class GlobalHold {
             }
             if armed {
                 // Lifted before the menu drew: run whatever the slide points at (a flick), or cancel.
-                let pick = selection(event.location)
+                let pick = usable(selection(event.location))
                 let wasFlick = flicking
                 disarm()
                 if let pick = pick, let action = action(for: pick) {
@@ -488,6 +495,7 @@ final class GlobalHold {
         lastPick = nil
         beyond = false
         startEscTap()
+        checkAvailability()
         HoldRing.shared.stop()
         Prefs.tick(.generic)
         guard MenuConfigStore.shared.flickOn else {
@@ -579,6 +587,8 @@ final class GlobalHold {
             glassView.appName = appName
             glassView.appIcon = Prefs.showAppIcon ? targetApp?.icon : nil
             glassView.build()
+            glassView.unavailable = unavailable.inner
+            glassView.outerUnavailable = unavailable.outer
             view = glassView
             panel.hasShadow = false   // the glass has its own edge and depth
         } else {
@@ -697,6 +707,34 @@ final class GlobalHold {
         }
     }
 
+    // Asks the app which of the menu's items are greyed out right now (Undo with nothing to undo...),
+    // off the main thread; the menu dims them when the answer arrives, usually before it has bloomed.
+    private func checkAvailability() {
+        holdID += 1
+        let id = holdID
+        unavailable = ([], [])
+        guard let pid = targetApp?.processIdentifier else { return }
+        let inner = actions.map { $0.kind == .menuItem ? $0.menuPath : [] }
+        let outerPaths = outer.map { $0.kind == .menuItem ? $0.menuPath : [] }
+        DispatchQueue.global(qos: .userInteractive).async {
+            func greyed(_ paths: [[String]]) -> Set<Int> {
+                Set(paths.enumerated().compactMap { i, path in
+                    !path.isEmpty && AutoMenus.isEnabled(path: path, pid: pid) == false ? i : nil
+                })
+            }
+            let a = greyed(inner), b = greyed(outerPaths)
+            DispatchQueue.main.async { [weak self] in
+                guard let self = self, self.holdID == id, self.armed || self.panel != nil else { return }
+                self.unavailable = (a, b)
+                self.drawView?.unavailable = a
+                self.drawView?.outerUnavailable = b
+                if !a.isEmpty || !b.isEmpty {
+                    writeLog("[global-hold] greyed out right now: " + (a.sorted().map { self.actions[$0].name } + b.sorted().map { self.outer[$0].name }).joined(separator: ", "))
+                }
+            }
+        }
+    }
+
     // Esc pressed while a hold is armed or the menu is up: close it and run nothing.
     func cancelFromKeyboard() -> Bool {
         guard armed || panel != nil else { return false }
@@ -736,6 +774,17 @@ final class GlobalHold {
         let now = toCocoa(p)
         return RoundMenuDrawView.pick(dx: now.x - start.x, dy: now.y - start.y,
                                       inner: actions.count, outer: outer.count, deadZone: deadZone)
+    }
+
+    // A pick on something greyed out in the app runs nothing.
+    private func usable(_ pick: RingPick?) -> RingPick? {
+        switch pick {
+        case .inner(let i)? where unavailable.inner.contains(i):
+            writeLog("[global-hold] \(actions[i].name) is greyed out right now: nothing run"); return nil
+        case .outer(let i)? where unavailable.outer.contains(i):
+            writeLog("[global-hold] \(outer[i].name) is greyed out right now: nothing run"); return nil
+        default: return pick
+        }
     }
 
     private func action(for pick: RingPick) -> MenuAction? {

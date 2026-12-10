@@ -70,6 +70,13 @@ enum Prefs {
     static var flickOverride: Bool? { d.object(forKey: Key.flick) as? Bool }
     static var autoMenusOverride: Bool? { d.object(forKey: Key.autoMenus) as? Bool }
 
+    // Paused from the menu bar until this time (not part of Reset).
+    static var pausedUntil: Date? {
+        get { (d.object(forKey: "pausedUntil") as? Double).map { Date(timeIntervalSince1970: $0) } }
+        set { if let v = newValue { d.set(v.timeIntervalSince1970, forKey: "pausedUntil") } else { d.removeObject(forKey: "pausedUntil") } }
+    }
+    static var isPaused: Bool { (pausedUntil ?? .distantPast) > Date() }
+
     static func resetAll() { Key.all.forEach { d.removeObject(forKey: $0) } }
 
     static func tick(_ pattern: NSHapticFeedbackManager.FeedbackPattern) {

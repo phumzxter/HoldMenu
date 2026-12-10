@@ -471,6 +471,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var statusItem: NSStatusItem?
     var toggleItem: NSMenuItem?
     var perAppItem: NSMenuItem?
+    var pauseMenuItem: NSMenuItem?
+    var resumeItem: NSMenuItem?
+    var pauseTimer: Timer?
     var perAppTarget: NSRunningApplication?
     var permissionTimer: Timer?
 
@@ -531,7 +534,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         perApp.target = self
         menu.addItem(perApp)
         perAppItem = perApp
+        let pause = NSMenu()
+        for (title, sel) in [("For 1 hour", #selector(pauseHour)), ("Until tomorrow", #selector(pauseTomorrow))] {
+            let mi = NSMenuItem(title: title, action: sel, keyEquivalent: "")
+            mi.target = self
+            pause.addItem(mi)
+        }
+        let pauseItem = NSMenuItem(title: "Pause", action: nil, keyEquivalent: "")
+        pauseItem.submenu = pause
+        menu.addItem(pauseItem)
+        let resume = NSMenuItem(title: "Resume", action: #selector(resumeNow), keyEquivalent: "")
+        resume.target = self
+        menu.addItem(resume)
+        pauseMenuItem = pauseItem
+        resumeItem = resume
         menu.delegate = self
+        schedulePauseEnd()
         menu.addItem(.separator())
         let settings = NSMenuItem(title: "Settings…", action: #selector(openSettings), keyEquivalent: ",")
         settings.target = self
@@ -607,13 +625,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let on = GlobalHold.shared.isRunning
         toggleItem?.state = on ? .on : .off
         toggleItem?.title = waiting ? "Hold menu (waiting for Accessibility)" : "Hold menu on"
-        statusItem?.button?.appearsDisabled = !on
+        statusItem?.button?.appearsDisabled = !on || Prefs.isPaused
         globalBox?.state = on ? .on : .off
     }
 
     // The menu bar menu is opening: name the app that was in front.
     func menuWillOpen(_ menu: NSMenu) {
         guard menu === statusItem?.menu, let item = perAppItem else { return }
+        let paused = Prefs.isPaused
+        pauseMenuItem?.isHidden = paused || !GlobalHold.shared.isRunning
+        resumeItem?.isHidden = !paused
+        if paused, let until = Prefs.pausedUntil {
+            let f = DateFormatter()
+            f.dateStyle = Calendar.current.isDateInToday(until) ? .none : .short
+            f.timeStyle = .short
+            resumeItem?.title = "Resume (paused until \(f.string(from: until)))"
+        }
         let front = NSWorkspace.shared.frontmostApplication
         if let app = front, let id = app.bundleIdentifier, id != Bundle.main.bundleIdentifier,
            app.activationPolicy == .regular, !systemUIBundleIDs.contains(id) {
@@ -627,6 +654,40 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             perAppTarget = nil
             item.isHidden = true
         }
+    }
+
+    // Pause: holds pass straight through until the time is up (it survives a restart).
+    @objc func pauseHour() { pause(until: Date().addingTimeInterval(3600)) }
+    @objc func pauseTomorrow() {
+        let cal = Calendar.current
+        let morning = cal.date(bySettingHour: 6, minute: 0, second: 0, of: cal.date(byAdding: .day, value: 1, to: Date())!)!
+        pause(until: morning)
+    }
+    @objc func resumeNow() {
+        Prefs.pausedUntil = nil
+        writeLog("Resumed")
+        schedulePauseEnd()
+    }
+    func pause(until date: Date) {
+        Prefs.pausedUntil = date
+        writeLog("Paused until \(date)")
+        schedulePauseEnd()
+    }
+    func schedulePauseEnd() {
+        pauseTimer?.invalidate()
+        pauseTimer = nil
+        if let until = Prefs.pausedUntil, until > Date() {
+            let t = Timer(fire: until, interval: 0, repeats: false) { [weak self] _ in
+                Prefs.pausedUntil = nil
+                writeLog("Pause over: hold menu back on")
+                self?.updateToggle()
+            }
+            RunLoop.main.add(t, forMode: .common)
+            pauseTimer = t
+        } else if Prefs.pausedUntil != nil {
+            Prefs.pausedUntil = nil
+        }
+        updateToggle()
     }
 
     @objc func toggleThisApp() {

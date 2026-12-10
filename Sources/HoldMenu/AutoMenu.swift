@@ -359,9 +359,21 @@ final class AutoMenus {
     // Finds the item by its path and presses it. Titles that changed since the menu was built
     // ("Undo Typing" -> "Undo Paste") are matched by their first word.
     static func press(path: [String], pid: pid_t) -> Bool {
+        guard let current = find(path: path, pid: pid) else { return false }
+        if (attr(current, kAXEnabledAttribute) as Bool?) == false { return false }
+        return AXUIElementPerformAction(current, kAXPressAction as CFString) == .success
+    }
+
+    // Whether a menu bar item can be used right now (greyed out = false). Nil if it can't be found.
+    static func isEnabled(path: [String], pid: pid_t) -> Bool? {
+        guard let item = find(path: path, pid: pid, timeout: 0.25) else { return nil }
+        return attr(item, kAXEnabledAttribute) as Bool?
+    }
+
+    private static func find(path: [String], pid: pid_t, timeout: Float = 1.0) -> AXUIElement? {
         let appEl = AXUIElementCreateApplication(pid)
-        AXUIElementSetMessagingTimeout(appEl, 1.0)
-        guard path.count >= 2, let bar: AXUIElement = attr(appEl, kAXMenuBarAttribute) else { return false }
+        AXUIElementSetMessagingTimeout(appEl, timeout)
+        guard path.count >= 2, let bar: AXUIElement = attr(appEl, kAXMenuBarAttribute) else { return nil }
         var current: AXUIElement = bar
         for (i, title) in path.enumerated() {
             var children: [AXUIElement] = attr(current, kAXChildrenAttribute) ?? []
@@ -374,11 +386,10 @@ final class AutoMenus {
             if idx == nil, let word = title.split(separator: " ").first {
                 idx = titles.firstIndex { $0.hasPrefix(String(word)) }
             }
-            guard let j = idx else { return false }
+            guard let j = idx else { return nil }
             current = children[j]
         }
-        if (attr(current, kAXEnabledAttribute) as Bool?) == false { return false }
-        return AXUIElementPerformAction(current, kAXPressAction as CFString) == .success
+        return current
     }
 }
 

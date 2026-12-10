@@ -34,7 +34,8 @@ Then try it: in Safari, press and hold still for half a second, slide towards a 
 
 ### Using it
 
-- The petal menu bar icon has **Hold menu on** (to turn it on or off), **Use in <app>** (switch it off just for the app you were using, for apps where holding still already means something), **Settings…** (⌘,), **Welcome & how to use…**, **Take screenshot…**, a **Troubleshooting** submenu (Edit menus, Rebuild automatic menus, Open test window, Show log, and the two permission settings), and **Quit**.
+- The petal menu bar icon has **Hold menu on** (to turn it on or off), **Use in <app>** (switch it off just for the app you were using, for apps where holding still already means something), **Pause** for an hour or until tomorrow (the icon dims; **Resume** ends it early), **Settings…** (⌘,), **Welcome & how to use…**, **Take screenshot…**, a **Troubleshooting** submenu (Edit menus, Rebuild automatic menus, Open test window, Show log, and the two permission settings), and **Quit**.
+- **Greyed out right now?** Actions that the app has greyed out at the moment (Undo with nothing to undo, Copy with nothing selected) show faint in the menu; pointing at one turns the pick grey and says "not available", and letting go there does nothing.
 - **Changed your mind?** Lift close to where you pressed, slide far past the menu (it fades to show it will cancel), or press **Esc**: nothing runs. So a press that pauses and then turns into a drag never fires an action.
 - The first time it opens, a short **welcome** walks you through it: a live demo, the Accessibility permission (its status updates as you allow it), a practice pad where you can try a hold without running anything, and where to find HoldMenu afterwards. **Welcome & how to use…** in the menu bar menu shows it again.
 - **Settings…** opens a window with four tabs. Changes apply the next time you hold:

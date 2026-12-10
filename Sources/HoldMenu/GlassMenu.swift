@@ -25,6 +25,7 @@ final class GlassMenuView: RoundMenuDrawView {
     override var highlighted: Int? { didSet { if highlighted != oldValue { refresh(animated: true) } } }
     override var outerHighlighted: Int? { didSet { if outerHighlighted != oldValue { refresh(animated: true) } } }
     override var outerReveal: CGFloat { didSet { layoutOuter() } }
+    override func unavailableChanged() { if built { refresh(animated: true) } }
 
     // Call once the actions are set.
     func build() {
@@ -195,6 +196,9 @@ final class GlassMenuView: RoundMenuDrawView {
             dot.position = target
             dot.transform = CATransform3DIdentity
             dot.opacity = 1
+            // Grey, not pink, when it can't run right now.
+            dot.backgroundColor = (highlighted.map { unavailable.contains($0) } ?? false)
+                ? NSColor.systemGray.withAlphaComponent(0.6).cgColor : Prefs.accent.cgColor
             CATransaction.commit()
         } else {
             CATransaction.begin()
@@ -206,19 +210,24 @@ final class GlassMenuView: RoundMenuDrawView {
         let anyPick = highlighted != nil || outerHighlighted != nil
         for (i, v) in iconViews.enumerated() {
             Self.tint(v, selected: i == highlighted)
-            v.alphaValue = !anyPick || i == highlighted ? 1 : 0.55
+            v.alphaValue = (!anyPick || i == highlighted ? 1 : 0.55) * (unavailable.contains(i) ? 0.35 : 1)
         }
         for (i, g) in outerBubbles.enumerated() {
             let on = i == outerHighlighted
             CATransaction.begin()
             CATransaction.setAnimationDuration(animated ? 0.12 : 0)
             outerDots[i].opacity = on ? 1 : 0
+            outerDots[i].backgroundColor = outerUnavailable.contains(i)
+                ? NSColor.systemGray.withAlphaComponent(0.6).cgColor : Prefs.accent.cgColor
             CATransaction.commit()
             Self.tint(outerIcons[i], selected: on)
             g.alphaValue = outerAlpha(i)
         }
-        let name: String? = highlighted.flatMap { $0 < actions.count ? actions[$0].name : nil }
-            ?? outerHighlighted.flatMap { $0 < outer.count ? outer[$0].name : nil }
+        let pickedOff = (highlighted.map { unavailable.contains($0) } ?? false)
+            || (outerHighlighted.map { outerUnavailable.contains($0) } ?? false)
+        let name: String? = (highlighted.flatMap { $0 < actions.count ? actions[$0].name : nil }
+            ?? outerHighlighted.flatMap { $0 < outer.count ? outer[$0].name : nil })
+            .map { pickedOff ? "\($0)\nnot available" : $0 }
         // With no app icon, the middle shows the app's name until you point at something.
         let restName: String? = appIcon == nil && !appName.isEmpty ? appName : nil
         if let n = name ?? restName { nameLabel.stringValue = n }
@@ -226,7 +235,7 @@ final class GlassMenuView: RoundMenuDrawView {
         if name != nil { appIconView.alphaValue = 0 }
         NSAnimationContext.runAnimationGroup { ctx in
             ctx.duration = animated ? 0.12 : 0
-            nameLabel.animator().alphaValue = name != nil ? 1 : (restName != nil ? 0.6 : 0)
+            nameLabel.animator().alphaValue = name != nil ? (pickedOff ? 0.6 : 1) : (restName != nil ? 0.6 : 0)
             appIconView.animator().alphaValue = name == nil ? 1 : 0
         }
     }
@@ -235,7 +244,7 @@ final class GlassMenuView: RoundMenuDrawView {
     private func outerAlpha(_ i: Int) -> CGFloat {
         let reveal = min(1, max(0, outerReveal) * 1.6)
         let anyPick = highlighted != nil || outerHighlighted != nil
-        return reveal * (!anyPick || i == outerHighlighted ? 1 : 0.7)
+        return reveal * (!anyPick || i == outerHighlighted ? 1 : 0.7) * (outerUnavailable.contains(i) ? 0.4 : 1)
     }
 
     // Outer bubbles slide out from the disc edge to their place as you reach.
