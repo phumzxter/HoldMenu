@@ -32,6 +32,7 @@ final class MenusModel: ObservableObject {
     @Published fileprivate var picked: UUID?
     @Published fileprivate var appMenus: [(menu: String, items: [AutoAction])] = []
     @Published fileprivate var isAutomatic = false
+    @Published fileprivate var enabled = true
     private var loading = false
 
     init() {
@@ -52,9 +53,9 @@ final class MenusModel: ObservableObject {
         let c = store.config()
         var seen = Set<String>()
         var list: [AppChoice] = []
-        for (id, app) in c.apps where id != "default" && app.actions != nil {
+        for (id, app) in c.apps where id != "default" && (app.actions != nil || app.enabled == false) {
             guard NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) != nil else { continue }
-            list.append(AppChoice(id: id, name: app.name ?? Self.appName(id), custom: true))
+            list.append(AppChoice(id: id, name: app.name ?? Self.appName(id), custom: app.actions != nil))
             seen.insert(id)
         }
         for r in NSWorkspace.shared.runningApplications where r.activationPolicy == .regular {
@@ -86,6 +87,7 @@ final class MenusModel: ObservableObject {
         defer { loading = false }
         picked = nil
         let c = store.config()
+        enabled = store.isEnabled(selected)
         if let app = c.apps[selected], let acts = app.actions {
             isAutomatic = false
             inner = acts.prefix(8).map { EditRow(a: $0) }
@@ -130,7 +132,7 @@ final class MenusModel: ObservableObject {
         guard !loading, !cantSave else { return }
         var c = store.config()
         let inn = inner.map(\.a), out = outer.map(\.a)
-        c.apps[selected] = AppConfig(name: selected == "default" ? "Any other app" : selectedName, enabled: true,
+        c.apps[selected] = AppConfig(name: selected == "default" ? "Any other app" : selectedName, enabled: c.apps[selected]?.enabled ?? true,
                                      actions: inn, more: out)
         store.save(c)
         if isAutomatic {
@@ -139,14 +141,25 @@ final class MenusModel: ObservableObject {
         }
     }
 
+    func setEnabled(_ on: Bool) {
+        guard selected != "default" else { return }
+        store.setEnabled(on, for: selected, name: selectedName)
+        enabled = store.isEnabled(selected)
+        refreshApps()
+    }
+
     var hasBuiltIn: Bool { defaultMenuConfig().apps[selected] != nil }
 
     // Back to the built-in menu, or (for apps without one) back to the automatic menu.
     func restore() {
         guard !cantSave else { return }
         var c = store.config()
-        if let builtIn = defaultMenuConfig().apps[selected] {
+        let wasOff = c.apps[selected]?.enabled == false
+        if var builtIn = defaultMenuConfig().apps[selected] {
+            if wasOff { builtIn.enabled = false }
             c.apps[selected] = builtIn
+        } else if wasOff {
+            c.apps[selected] = AppConfig(name: selectedName, enabled: false, actions: nil, more: nil)
         } else {
             c.apps.removeValue(forKey: selected)
         }
@@ -181,6 +194,18 @@ struct MenusTab: View {
     var body: some View {
         VStack(spacing: 0) {
             header
+            if model.selected != "default" {
+                Toggle(isOn: Binding(get: { model.enabled }, set: { model.setEnabled($0) })) {
+                    Text("Use HoldMenu in \(model.selectedName)")
+                }
+                .toggleStyle(.switch)
+                .controlSize(.small)
+                .disabled(model.cantSave)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 20)
+                .padding(.bottom, 10)
+            }
+            Group {
             EditablePreview(inner: model.inner.map(\.a), outer: model.outer.map(\.a),
                             ring: model.ring, picked: pickedIndex, appID: model.selected, appName: model.selectedName)
                 .frame(height: 200)
@@ -199,6 +224,9 @@ struct MenusTab: View {
 
             list
             footer
+            }
+            .disabled(!model.enabled)
+            .opacity(model.enabled ? 1 : 0.4)
         }
         .frame(width: 500, height: 600)
         .onChange(of: model.ring) { _ in model.picked = nil; recording = nil }
@@ -216,7 +244,8 @@ struct MenusTab: View {
                     ForEach(model.apps) { app in
                         HStack {
                             Image(nsImage: MenusModel.icon(app.id))
-                            Text(app.custom ? app.name : "\(app.name) (automatic)")
+                            Text(!MenuConfigStore.shared.isEnabled(app.id) ? "\(app.name) (off)"
+                                 : app.custom ? app.name : "\(app.name) (automatic)")
                         }
                         .tag(app.id)
                     }
@@ -247,6 +276,7 @@ struct MenusTab: View {
     private var statusLine: String {
         if model.cantSave { return "menus.json has a mistake, so changes can't be saved here. Fix or delete it (Troubleshooting → Edit menus…)." }
         if model.selected == "default" { return "Used in every app that has no menu of its own." }
+        if !model.enabled { return "Off in \(model.selectedName): holding there works as normal. Turn it back on any time." }
         if model.isAutomatic { return "Built from \(model.selectedName)'s menu bar. Change anything to make it your own." }
         return "Changes are saved straight away and work on your next hold."
     }

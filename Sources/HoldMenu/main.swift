@@ -464,12 +464,14 @@ final class TouchView: NSView {
     override func endGesture(with event: NSEvent) { writeLog("[view] endGesture") }
 }
 
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var window: NSWindow!
     var monitor: Any?
     var globalBox: NSButton?
     var statusItem: NSStatusItem?
     var toggleItem: NSMenuItem?
+    var perAppItem: NSMenuItem?
+    var perAppTarget: NSRunningApplication?
     var permissionTimer: Timer?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -524,6 +526,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let toggle = NSMenuItem(title: "Hold menu on", action: #selector(menuToggle), keyEquivalent: "")
         toggle.target = self
         menu.addItem(toggle)
+        // "Use in Safari": switch HoldMenu off just for the app you were using.
+        let perApp = NSMenuItem(title: "Use in this app", action: #selector(toggleThisApp), keyEquivalent: "")
+        perApp.target = self
+        menu.addItem(perApp)
+        perAppItem = perApp
+        menu.delegate = self
         menu.addItem(.separator())
         let settings = NSMenuItem(title: "Settings…", action: #selector(openSettings), keyEquivalent: ",")
         settings.target = self
@@ -601,6 +609,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         toggleItem?.title = waiting ? "Hold menu (waiting for Accessibility)" : "Hold menu on"
         statusItem?.button?.appearsDisabled = !on
         globalBox?.state = on ? .on : .off
+    }
+
+    // The menu bar menu is opening: name the app that was in front.
+    func menuWillOpen(_ menu: NSMenu) {
+        guard menu === statusItem?.menu, let item = perAppItem else { return }
+        let front = NSWorkspace.shared.frontmostApplication
+        if let app = front, let id = app.bundleIdentifier, id != Bundle.main.bundleIdentifier,
+           app.activationPolicy == .regular, !systemUIBundleIDs.contains(id) {
+            perAppTarget = app
+            let name = app.localizedName ?? "this app"
+            item.title = "Use in \(name)"
+            item.state = MenuConfigStore.shared.isEnabled(id) ? .on : .off
+            item.isHidden = false
+            item.isEnabled = !MenuConfigStore.shared.loadFailed
+        } else {
+            perAppTarget = nil
+            item.isHidden = true
+        }
+    }
+
+    @objc func toggleThisApp() {
+        guard let app = perAppTarget, let id = app.bundleIdentifier else { return }
+        let on = !MenuConfigStore.shared.isEnabled(id)
+        MenuConfigStore.shared.setEnabled(on, for: id, name: app.localizedName ?? id)
     }
 
     @objc func menuToggle() {

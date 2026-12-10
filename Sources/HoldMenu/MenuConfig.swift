@@ -327,6 +327,26 @@ final class MenuConfigStore {
         return c
     }
 
+    // HoldMenu on or off in one app (menu bar → "Use in <app>", Settings → Menus).
+    func isEnabled(_ bundleID: String) -> Bool { config().apps[bundleID]?.enabled != false }
+
+    func setEnabled(_ on: Bool, for bundleID: String, name: String) {
+        guard bundleID != "default", !loadFailed else { return }
+        var c = config()
+        if var app = c.apps[bundleID] {
+            if on && app.actions == nil && app.more == nil {
+                c.apps.removeValue(forKey: bundleID)   // was only there to switch it off
+            } else {
+                app.enabled = on
+                c.apps[bundleID] = app
+            }
+        } else if !on {
+            c.apps[bundleID] = AppConfig(name: name, enabled: false, actions: nil, more: nil)
+        }
+        save(c)
+        writeLog("[config] HoldMenu \(on ? "on" : "off") in \(name)")
+    }
+
     var holdSeconds: TimeInterval {
         min(max(Prefs.holdSecondsOverride ?? config().holdSeconds ?? 0.5, 0.2), 2.0)
     }

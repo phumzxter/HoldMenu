@@ -17,6 +17,15 @@ private func globalTapCallback(proxy: CGEventTapProxy, type: CGEventType,
     GlobalHold.shared.handle(type: type, event: event)
 }
 
+// Esc while the menu is up: cancel, and keep the key from the app.
+private func escTapCallback(proxy: CGEventTapProxy, type: CGEventType,
+                            event: CGEvent, refcon: UnsafeMutableRawPointer?) -> Unmanaged<CGEvent>? {
+    if type == .keyDown, event.getIntegerValueField(.keyboardEventKeycode) == 53, GlobalHold.shared.cancelFromKeyboard() {
+        return nil
+    }
+    return Unmanaged.passUnretained(event)
+}
+
 // System UI where a long press already means something (Dock menus, menu bar, Control Center): left alone.
 let systemUIBundleIDs: Set<String> = [
     "com.apple.dock", "com.apple.systemuiserver", "com.apple.controlcenter",
@@ -58,6 +67,8 @@ class RoundMenuDrawView: NSView {
     // How far from the press a slide reaches the outer ring, and where it starts fading in.
     static var outerReach: CGFloat { 90 * Prefs.scale }
     static var outerRevealStart: CGFloat { 60 * Prefs.scale }
+    // Slide this far past the menu and letting go cancels: a hold that turns into a drag never runs anything.
+    static var cancelReach: CGFloat { outerRadius + outerButtonSize / 2 + 48 * Prefs.scale }
 
     var actions: [MenuAction] = []
     var outer: [MenuAction] = []
@@ -95,7 +106,7 @@ class RoundMenuDrawView: NSView {
     // Picks by direction and distance from the press. Too close = nothing (cancel).
     static func pick(dx: CGFloat, dy: CGFloat, inner: Int, outer: Int, deadZone: CGFloat) -> RingPick? {
         let d = hypot(dx, dy)
-        if d < deadZone || inner == 0 { return nil }
+        if d < deadZone || inner == 0 || d > cancelReach { return nil }
         let a = atan2(dy, dx)
         if outer > 0 && d >= outerReach { return .outer(nearest(a, count: outer)) }
         return .inner(nearest(a, count: inner))
@@ -297,6 +308,10 @@ final class GlobalHold {
     private var outer: [MenuAction] = []
     private var appName = ""
     private var targetApp: NSRunningApplication?   // the app under the finger when the press started
+    private var swallowUntilUp = false   // cancelled with Esc: eat the rest of this press
+    private var escTap: CFMachPort?          // a keyboard tap that only exists while a hold is armed
+    private var escSource: CFRunLoopSource?
+    private var beyond = false               // slid far past the menu: letting go cancels
 
     private let moveTolerance: CGFloat = 30   // movement allowed before the menu opens
     private var deadZone: CGFloat { 28 * Prefs.scale }   // lift this close to where you pressed = cancel
@@ -355,6 +370,12 @@ final class GlobalHold {
         }
         // Our own replayed events go straight through.
         if event.getIntegerValueField(.eventSourceUserData) == replayMarker { return pass }
+
+        if swallowUntilUp {
+            if type == .leftMouseUp { swallowUntilUp = false; return nil }
+            if type == .leftMouseDragged { return nil }
+            swallowUntilUp = false   // a new press: the old one's release was lost
+        }
 
         switch type {
         case .leftMouseDown:
@@ -465,6 +486,8 @@ final class GlobalHold {
         armed = true
         flicking = false
         lastPick = nil
+        beyond = false
+        startEscTap()
         HoldRing.shared.stop()
         Prefs.tick(.generic)
         guard MenuConfigStore.shared.flickOn else {
@@ -480,6 +503,8 @@ final class GlobalHold {
     }
 
     private func disarm() {
+        stopEscTap()
+        beyond = false
         armed = false
         flicking = false
         lastPick = nil
@@ -656,10 +681,52 @@ final class GlobalHold {
             if case .inner(let i)? = pick { view.highlighted = i } else { view.highlighted = nil }
             if case .outer(let i)? = pick { view.outerHighlighted = i } else { view.outerHighlighted = nil }
         }
+        let isBeyond = hypot(toCocoa(p).x - toCocoa(downPoint).x, toCocoa(p).y - toCocoa(downPoint).y) > RoundMenuDrawView.cancelReach
+        if isBeyond != beyond {
+            beyond = isBeyond
+            if let panel = panel {
+                NSAnimationContext.runAnimationGroup { ctx in
+                    ctx.duration = 0.15
+                    panel.animator().alphaValue = isBeyond ? 0.35 : 1
+                }
+            }
+        }
         if pick != lastPick {
             lastPick = pick
             if pick != nil { Prefs.tick(.alignment) }
         }
+    }
+
+    // Esc pressed while a hold is armed or the menu is up: close it and run nothing.
+    func cancelFromKeyboard() -> Bool {
+        guard armed || panel != nil else { return false }
+        closeMenu()
+        disarm()
+        swallowUntilUp = true
+        writeLog("[global-hold] cancelled with Esc")
+        return true
+    }
+
+    private func startEscTap() {
+        guard escTap == nil else { return }
+        let mask = CGEventMask(1) << CGEventMask(CGEventType.keyDown.rawValue)
+        guard let t = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap,
+                                        eventsOfInterest: mask, callback: escTapCallback, userInfo: nil) else { return }
+        let src = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, t, 0)
+        CFRunLoopAddSource(CFRunLoopGetMain(), src, .commonModes)
+        CGEvent.tapEnable(tap: t, enable: true)
+        escTap = t
+        escSource = src
+    }
+
+    private func stopEscTap() {
+        if let t = escTap {
+            CGEvent.tapEnable(tap: t, enable: false)
+            CFMachPortInvalidate(t)
+        }
+        if let src = escSource { CFRunLoopRemoveSource(CFRunLoopGetMain(), src, .commonModes) }
+        escTap = nil
+        escSource = nil
     }
 
     // Picks a button by direction (and, for the outer ring, distance) from where you pressed,
@@ -680,7 +747,7 @@ final class GlobalHold {
 
     private func run(_ pick: RingPick?) {
         guard let pick = pick, let action = action(for: pick) else {
-            writeLog("[global-hold] lifted near the centre: cancelled")
+            writeLog("[global-hold] lifted near the centre or far past the menu: cancelled")
             return
         }
         if action.kind == .screenshot {
