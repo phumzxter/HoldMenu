@@ -478,6 +478,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         if cliArgs.contains("--settings") { SettingsWindowController.shared.show() }
+        if let i = cliArgs.firstIndex(of: "--welcome-snap"), i + 1 < cliArgs.count {
+            WelcomeSnapshot.run(into: cliArgs[i + 1])
+            return
+        }
+        if cliArgs.contains("--welcome") { WelcomeWindowController.shared.show() }
         if isInstalledApp {
             startMenuBarMode()
         } else {
@@ -522,6 +527,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let settings = NSMenuItem(title: "Settings…", action: #selector(openSettings), keyEquivalent: ",")
         settings.target = self
         menu.addItem(settings)
+        let welcome = NSMenuItem(title: "Welcome & how to use…", action: #selector(openWelcome), keyEquivalent: "")
+        welcome.target = self
+        menu.addItem(welcome)
         menu.addItem(.separator())
         for (title, sel) in [("Take screenshot…", #selector(takeScreenshot)),
                              ("Edit menus…", #selector(editMenusTapped)),
@@ -551,13 +559,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         // Respect the last on/off choice (on by default).
         let wantOn = UserDefaults.standard.object(forKey: "holdMenuOn") as? Bool ?? true
-        if wantOn { turnOnWhenAllowed() } else { updateToggle() }
+        let firstLaunch = WelcomeWindowController.shared.isFirstLaunch
+        if wantOn { turnOnWhenAllowed(prompt: !firstLaunch) } else { updateToggle() }
+        // First launch: say hello and explain the permission, rather than a bare system prompt.
+        if firstLaunch { WelcomeWindowController.shared.show() }
     }
 
     // Starts the hold menu, asking for Accessibility first if needed and waiting until it's granted.
-    func turnOnWhenAllowed() {
+    func turnOnWhenAllowed(prompt: Bool = true) {
         let promptKey = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
-        if AXIsProcessTrustedWithOptions([promptKey: true] as CFDictionary), GlobalHold.shared.start() {
+        if AXIsProcessTrustedWithOptions([promptKey: prompt] as CFDictionary), GlobalHold.shared.start() {
             updateToggle()
             return
         }
@@ -598,6 +609,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         updateToggle()
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+    }
+
+    @objc func openWelcome() {
+        WelcomeWindowController.shared.show()
     }
 
     @objc func openSettings() {
