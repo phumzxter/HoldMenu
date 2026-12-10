@@ -308,7 +308,7 @@ final class MenuConfigStore {
     }
 
     var holdSeconds: TimeInterval {
-        min(max(config().holdSeconds ?? 0.5, 0.2), 2.0)
+        min(max(Prefs.holdSecondsOverride ?? config().holdSeconds ?? 0.5, 0.2), 2.0)
     }
 
     func appConfig(for bundleID: String?) -> AppConfig {
@@ -317,8 +317,8 @@ final class MenuConfigStore {
         return c.apps["default"] ?? AppConfig(name: "Any other app", enabled: true, actions: generalMenu)
     }
 
-    var autoMenusOn: Bool { config().autoMenus ?? true }
-    var flickOn: Bool { config().flick ?? true }
+    var autoMenusOn: Bool { Prefs.autoMenusOverride ?? config().autoMenus ?? true }
+    var flickOn: Bool { Prefs.flickOverride ?? config().flick ?? true }
 
     // The outer ring for an app. Menus saved before the outer ring existed have no "more" list:
     // they get the built-in one for that app, or the everyday one.

@@ -48,15 +48,16 @@ let petalPink = NSColor(srgbRed: 1.0, green: 0.31, blue: 0.545, alpha: 1)
 // name in the middle. The outer ring stays out of the way: a few faint dots hint at it, and its
 // buttons float in only as your finger slides past the inner ring.
 class RoundMenuDrawView: NSView {
-    static let diameter: CGFloat = 156          // the inner disc
-    static let ringRadius: CGFloat = 54
-    static let buttonSize: CGFloat = 34
-    static let outerRadius: CGFloat = 112
-    static let outerButtonSize: CGFloat = 32
-    static let fullDiameter: CGFloat = 2 * (outerRadius + outerButtonSize / 2 + 10)
+    // Sizes follow the Menu size setting.
+    static var diameter: CGFloat { 156 * Prefs.scale }          // the inner disc
+    static var ringRadius: CGFloat { 54 * Prefs.scale }
+    static var buttonSize: CGFloat { 34 * Prefs.scale }
+    static var outerRadius: CGFloat { 112 * Prefs.scale }
+    static var outerButtonSize: CGFloat { 32 * Prefs.scale }
+    static var fullDiameter: CGFloat { 2 * (outerRadius + outerButtonSize / 2 + 10) }
     // How far from the press a slide reaches the outer ring, and where it starts fading in.
-    static let outerReach: CGFloat = 90
-    static let outerRevealStart: CGFloat = 60
+    static var outerReach: CGFloat { 90 * Prefs.scale }
+    static var outerRevealStart: CGFloat { 60 * Prefs.scale }
 
     var actions: [MenuAction] = []
     var outer: [MenuAction] = []
@@ -135,13 +136,13 @@ class RoundMenuDrawView: NSView {
         let grow: CGFloat = selected ? 5 : 0
         let r = NSRect(x: c.x - (s + grow) / 2, y: c.y - (s + grow) / 2, width: s + grow, height: s + grow)
         let circle = NSBezierPath(ovalIn: r)
-        (selected ? petalPink : filled).withAlphaComponent((selected ? 1 : filled.alphaComponent) * alpha).setFill()
+        (selected ? Prefs.accent : filled).withAlphaComponent((selected ? 1 : filled.alphaComponent) * alpha).setFill()
         circle.fill()
         if selected {
             // A soft glow around the picked button.
             NSGraphicsContext.saveGraphicsState()
             let glow = NSShadow()
-            glow.shadowColor = petalPink.withAlphaComponent(0.55 * alpha)
+            glow.shadowColor = Prefs.accent.withAlphaComponent(0.55 * alpha)
             glow.shadowBlurRadius = 10
             glow.set()
             circle.fill()
@@ -267,7 +268,7 @@ final class FlickBadge {
         var text = ""
         var attrs: [NSAttributedString.Key: Any] = [:]
         override func draw(_ dirtyRect: NSRect) {
-            petalPink.setFill()
+            Prefs.accent.setFill()
             NSBezierPath(roundedRect: bounds, xRadius: bounds.height / 2, yRadius: bounds.height / 2).fill()
             let size = (text as NSString).size(withAttributes: attrs)
             (text as NSString).draw(at: NSPoint(x: (bounds.width - size.width) / 2, y: (bounds.height - size.height) / 2),
@@ -298,7 +299,7 @@ final class GlobalHold {
     private var targetApp: NSRunningApplication?   // the app under the finger when the press started
 
     private let moveTolerance: CGFloat = 30   // movement allowed before the menu opens
-    private let deadZone: CGFloat = 28        // lift this close to where you pressed = cancel
+    private var deadZone: CGFloat { 28 * Prefs.scale }   // lift this close to where you pressed = cancel
     private let menuDelay: TimeInterval = 0.18
     private let flickDistance: CGFloat = 34   // moving this far before the menu draws = a flick
 
@@ -465,7 +466,7 @@ final class GlobalHold {
         flicking = false
         lastPick = nil
         HoldRing.shared.stop()
-        NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now)
+        Prefs.tick(.generic)
         guard MenuConfigStore.shared.flickOn else {
             openMenu(at: downPoint)
             return
@@ -541,6 +542,7 @@ final class GlobalHold {
         panel.level = .popUpMenu
         panel.ignoresMouseEvents = true
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        panel.appearance = Prefs.appearance
         let container = NSView(frame: NSRect(origin: .zero, size: frame.size))
         container.wantsLayer = true
         let view: RoundMenuDrawView
@@ -550,7 +552,7 @@ final class GlobalHold {
             glassView.actions = actions
             glassView.outer = outer
             glassView.appName = appName
-            glassView.appIcon = targetApp?.icon
+            glassView.appIcon = Prefs.showAppIcon ? targetApp?.icon : nil
             glassView.build()
             view = glassView
             panel.hasShadow = false   // the glass has its own edge and depth
@@ -583,7 +585,7 @@ final class GlobalHold {
             panel.animator().alphaValue = 1
         }
         // Bloom: a quick spring from slightly smaller, around the centre.
-        if let layer = container.layer, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+        if let layer = container.layer, Prefs.animate {
             // Scale about the centre (AppKit keeps a view layer's anchor at its corner).
             let spring = CASpringAnimation(keyPath: "transform")
             spring.fromValue = scaledAboutCentre(0.82, size: d)
@@ -613,7 +615,7 @@ final class GlobalHold {
         let view = drawView
         self.panel = nil
         drawView = nil
-        if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+        if !Prefs.animate {
             panel.orderOut(nil)
             return
         }
@@ -656,7 +658,7 @@ final class GlobalHold {
         }
         if pick != lastPick {
             lastPick = pick
-            if pick != nil { NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now) }
+            if pick != nil { Prefs.tick(.alignment) }
         }
     }
 

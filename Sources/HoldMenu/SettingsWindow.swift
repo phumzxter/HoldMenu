@@ -1,0 +1,309 @@
+import AppKit
+import SwiftUI
+import ServiceManagement
+
+// The Settings window, opened from the menu bar icon (Settings…, ⌘,).
+final class SettingsWindowController {
+    static let shared = SettingsWindowController()
+    private var window: NSWindow?
+
+    func show() {
+        if window == nil {
+            let host = NSHostingController(rootView: SettingsView())
+            let w = NSWindow(contentViewController: host)
+            w.title = "HoldMenu Settings"
+            w.styleMask = [.titled, .closable, .miniaturizable]
+            w.isReleasedWhenClosed = false
+            w.setContentSize(NSSize(width: 500, height: 640))
+            w.center()
+            window = w
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        window?.makeKeyAndOrderFront(nil)
+    }
+}
+
+struct SettingsView: View {
+    var body: some View {
+        TabView {
+            AppearanceTab().tabItem { Label("Appearance", systemImage: "paintpalette") }
+            BehaviourTab().tabItem { Label("Behaviour", systemImage: "hand.tap") }
+            GeneralTab().tabItem { Label("General", systemImage: "gearshape") }
+        }
+        .frame(width: 500, height: 640)
+    }
+}
+
+// MARK: - Appearance
+
+private struct AppearanceTab: View {
+    @AppStorage(Prefs.Key.accent) private var accent = Prefs.defaultAccent
+    @AppStorage(Prefs.Key.iconMode) private var iconMode = "auto"
+    @AppStorage(Prefs.Key.iconColor) private var iconHex = "FFFFFF"
+    @AppStorage(Prefs.Key.theme) private var theme = "system"
+    @AppStorage(Prefs.Key.glass) private var glass = "regular"
+    @AppStorage(Prefs.Key.size) private var size = "standard"
+    @AppStorage(Prefs.Key.showAppIcon) private var showAppIcon = true
+
+    var body: some View {
+        Form {
+            Section {
+                MenuPreview(token: [accent, iconMode, iconHex, theme, glass, size, "\(showAppIcon)"].joined(separator: "|"))
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 230)
+                    .listRowInsets(EdgeInsets())
+            }
+
+            Section("Colours") {
+                LabeledContent("Primary colour") {
+                    HStack(spacing: 7) {
+                        ForEach(Prefs.accentPresets, id: \.hex) { p in
+                            Swatch(hex: p.hex, selected: accent.uppercased() == p.hex) { accent = p.hex }
+                                .help(p.name)
+                        }
+                        ColorPicker("", selection: hexBinding($accent), supportsOpacity: false)
+                            .labelsHidden()
+                            .help("Any colour")
+                    }
+                }
+                Text("Used for the picked action, the hold ring and the flick badge.")
+                    .font(.caption).foregroundStyle(.secondary)
+
+                Picker("Secondary colour", selection: $iconMode) {
+                    Text("Automatic").tag("auto")
+                    Text("Custom").tag("custom")
+                }
+                if iconMode == "custom" {
+                    ColorPicker("Icon and label colour", selection: hexBinding($iconHex), supportsOpacity: false)
+                }
+                Text("Automatic follows light or dark mode.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+
+            Section("Look") {
+                Picker("Mode", selection: $theme) {
+                    Text("System").tag("system")
+                    Text("Light").tag("light")
+                    Text("Dark").tag("dark")
+                }
+                .pickerStyle(.segmented)
+                Picker("Glass", selection: $glass) {
+                    Text("Frosted").tag("regular")
+                    Text("Clear").tag("clear")
+                }
+                .pickerStyle(.segmented)
+                Picker("Menu size", selection: $size) {
+                    Text("Small").tag("small")
+                    Text("Standard").tag("standard")
+                    Text("Large").tag("large")
+                }
+                .pickerStyle(.segmented)
+                Toggle("Show the app's icon in the middle", isOn: $showAppIcon)
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    private func hexBinding(_ hex: Binding<String>) -> Binding<Color> {
+        Binding(get: { Color(nsColor: NSColor(hex: hex.wrappedValue) ?? petalPink) },
+                set: { hex.wrappedValue = NSColor($0).hexString })
+    }
+}
+
+private struct Swatch: View {
+    let hex: String
+    let selected: Bool
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            Circle()
+                .fill(Color(nsColor: NSColor(hex: hex) ?? .gray))
+                .frame(width: 18, height: 18)
+                .overlay(Circle().strokeBorder(.primary.opacity(selected ? 0.9 : 0), lineWidth: 2).padding(-3))
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+// A live round menu that redraws whenever a setting changes.
+private struct MenuPreview: NSViewRepresentable {
+    let token: String
+
+    func makeNSView(context: Context) -> NSView {
+        let v = NSView()
+        v.wantsLayer = true
+        return v
+    }
+
+    func updateNSView(_ host: NSView, context: Context) {
+        guard context.coordinator.token != token else { return }
+        context.coordinator.token = token
+        host.subviews.forEach { $0.removeFromSuperview() }
+        host.appearance = Prefs.appearance
+
+        let w: CGFloat = 468, h: CGFloat = 230
+        // A colourful backdrop, so you can see the glass bend and blur what's behind it.
+        let backdrop = NSView(frame: NSRect(x: 0, y: 0, width: w, height: h))
+        backdrop.wantsLayer = true
+        let g = CAGradientLayer()
+        g.frame = backdrop.bounds
+        g.colors = [Prefs.accent.withAlphaComponent(0.55).cgColor,
+                    NSColor.systemIndigo.withAlphaComponent(0.45).cgColor,
+                    NSColor.systemTeal.withAlphaComponent(0.4).cgColor]
+        g.startPoint = CGPoint(x: 0, y: 0)
+        g.endPoint = CGPoint(x: 1, y: 1)
+        backdrop.layer?.addSublayer(g)
+        for (x, y, r) in [(90.0, 150.0, 46.0), (380.0, 70.0, 60.0), (300.0, 190.0, 26.0)] {
+            let dot = CALayer()
+            dot.frame = CGRect(x: x - r, y: y - r, width: 2 * r, height: 2 * r)
+            dot.cornerRadius = r
+            dot.backgroundColor = NSColor.white.withAlphaComponent(0.35).cgColor
+            backdrop.layer?.addSublayer(dot)
+        }
+        host.addSubview(backdrop)
+
+        let actions = MenuConfigStore.shared.actions(for: "com.apple.Safari")
+        let d = RoundMenuDrawView.diameter + 20
+        let frame = NSRect(x: (w - d) / 2, y: (h - d) / 2, width: d, height: d)
+        let icon = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Safari")
+            .map { NSWorkspace.shared.icon(forFile: $0.path) }
+        if #available(macOS 26.0, *) {
+            let menu = GlassMenuView(frame: frame)
+            menu.actions = actions
+            menu.appName = "Safari"
+            menu.appIcon = Prefs.showAppIcon ? icon : nil
+            menu.build()
+            menu.highlighted = 0
+            host.addSubview(menu)
+            if Prefs.animate { menu.bloomIcons() }
+        } else {
+            let menu = RoundMenuDrawView(frame: frame)
+            menu.actions = actions
+            menu.appName = "Safari"
+            menu.highlighted = 0
+            host.addSubview(menu)
+        }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+    final class Coordinator { var token = "" }
+}
+
+// MARK: - Behaviour
+
+private struct BehaviourTab: View {
+    @AppStorage(Prefs.Key.holdSeconds) private var hold = MenuConfigStore.shared.holdSeconds
+    @AppStorage(Prefs.Key.flick) private var flick = MenuConfigStore.shared.flickOn
+    @AppStorage(Prefs.Key.autoMenus) private var autoMenus = MenuConfigStore.shared.autoMenusOn
+    @AppStorage(Prefs.Key.holdRing) private var holdRing = true
+    @AppStorage(Prefs.Key.haptics) private var haptics = true
+    @AppStorage(Prefs.Key.animations) private var animations = true
+
+    var body: some View {
+        Form {
+            Section("Hold") {
+                LabeledContent("Hold time") {
+                    HStack {
+                        Slider(value: $hold, in: 0.25...1.0, step: 0.05)
+                        Text(String(format: "%.2f s", hold)).monospacedDigit().frame(width: 52, alignment: .trailing)
+                    }
+                }
+                Text("How long to press before the menu appears. Shorter is faster; longer avoids opening it by accident.")
+                    .font(.caption).foregroundStyle(.secondary)
+                Toggle("Show the hold ring while pressing", isOn: $holdRing)
+            }
+            Section("Picking") {
+                Toggle("Flick to pick without waiting", isOn: $flick)
+                Text("Hold, then slide quickly towards an action: it runs before the menu even draws.")
+                    .font(.caption).foregroundStyle(.secondary)
+                Toggle("Build menus automatically for each app", isOn: $autoMenus)
+                Text("Apps without a menu of their own get one made from their menu bar.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Section("Feel") {
+                Toggle("Haptic feedback", isOn: $haptics)
+                Toggle("Animations", isOn: $animations)
+                Text("Animations are always off when Reduce Motion is on in System Settings.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
+    }
+}
+
+// MARK: - General
+
+private struct GeneralTab: View {
+    @State private var on = GlobalHold.shared.isRunning
+    @State private var login = SMAppService.mainApp.status == .enabled
+    @State private var confirmReset = false
+    private let tick = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
+    private var app: AppDelegate? { NSApp.delegate as? AppDelegate }
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle("Hold menu on", isOn: Binding(get: { on }, set: { _ in
+                    app?.menuToggle()
+                    on = GlobalHold.shared.isRunning
+                }))
+                Toggle("Open at login", isOn: Binding(get: { login }, set: { want in
+                    do {
+                        if want { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+                    } catch {
+                        SMAppService.openSystemSettingsLoginItems()
+                    }
+                    login = SMAppService.mainApp.status == .enabled
+                }))
+            }
+            Section("Menus") {
+                LabeledContent("Your own menus") { Button("Edit menus…") { app?.editMenusTapped() } }
+                LabeledContent("Automatic menus") { Button("Rebuild") { app?.rebuildAutoMenus() } }
+            }
+            Section("Permissions") {
+                LabeledContent("Accessibility (needed)") { Button("Open…") { app?.openAccessibilitySettings() } }
+                LabeledContent("Screen Recording (screenshots)") { Button("Open…") { app?.openScreenRecordingSettings() } }
+            }
+            Section {
+                LabeledContent("Log") { Button("Show log") { app?.showLog() } }
+                LabeledContent("Settings") {
+                    Button("Reset to defaults…") { confirmReset = true }
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .onReceive(tick) { _ in on = GlobalHold.shared.isRunning }
+        .confirmationDialog("Reset all settings to their defaults?", isPresented: $confirmReset) {
+            Button("Reset", role: .destructive) { Prefs.resetAll() }
+        } message: {
+            Text("Colours, look and behaviour go back to how they started. Your menus are kept.")
+        }
+    }
+}
+
+// Dev helper (--settings-snap <folder>): shows each tab in its own window and saves a picture of it.
+enum SettingsSnapshot {
+    static func run(into dir: String) {
+        let tabs: [(String, AnyView)] = [("appearance", AnyView(AppearanceTab())),
+                                         ("behaviour", AnyView(BehaviourTab())),
+                                         ("general", AnyView(GeneralTab()))]
+        var windows: [NSWindow] = []
+        for (i, (_, view)) in tabs.enumerated() {
+            let w = NSWindow(contentViewController: NSHostingController(rootView: view.frame(width: 500, height: 600)))
+            w.title = "HoldMenu Settings"
+            w.styleMask = [.titled, .closable]
+            w.setFrameOrigin(NSPoint(x: 80 + i * 30, y: 80 + i * 30))
+            w.orderFrontRegardless()
+            windows.append(w)
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+            for (i, w) in windows.enumerated() {
+                if let img = CGWindowListCreateImage(.null, .optionIncludingWindow, CGWindowID(w.windowNumber), [.boundsIgnoreFraming]) {
+                    try? NSBitmapImageRep(cgImage: img).representation(using: .png, properties: [:])?
+                        .write(to: URL(fileURLWithPath: dir + "/" + tabs[i].0 + ".png"))
+                }
+            }
+            exit(0)
+        }
+    }
+}

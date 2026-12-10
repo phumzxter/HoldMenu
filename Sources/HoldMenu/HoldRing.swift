@@ -11,6 +11,7 @@ final class HoldRing {
     // `at` is in Cocoa screen coordinates; the ring completes after `duration` seconds from now.
     func start(at p: NSPoint, duration: TimeInterval) {
         stop()
+        guard Prefs.holdRing else { return }
         let delay = min(0.2, duration * 0.4)
         let work = DispatchWorkItem { [weak self] in self?.show(at: p, fill: duration - delay) }
         pending = work
@@ -57,7 +58,7 @@ final class HoldRing {
         let arc = CAShapeLayer()
         arc.path = path
         arc.fillColor = nil
-        arc.strokeColor = petalPink.cgColor
+        arc.strokeColor = Prefs.accent.cgColor
         arc.lineWidth = 3
         arc.lineCap = .round
         // Start at the top and run clockwise.

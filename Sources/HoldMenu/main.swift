@@ -473,6 +473,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var permissionTimer: Timer?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        if let i = cliArgs.firstIndex(of: "--settings-snap"), i + 1 < cliArgs.count {
+            SettingsSnapshot.run(into: cliArgs[i + 1])
+            return
+        }
+        if cliArgs.contains("--settings") { SettingsWindowController.shared.show() }
         if isInstalledApp {
             startMenuBarMode()
         } else {
@@ -514,6 +519,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let toggle = NSMenuItem(title: "Hold menu on", action: #selector(menuToggle), keyEquivalent: "")
         toggle.target = self
         menu.addItem(toggle)
+        let settings = NSMenuItem(title: "Settings…", action: #selector(openSettings), keyEquivalent: ",")
+        settings.target = self
+        menu.addItem(settings)
         menu.addItem(.separator())
         for (title, sel) in [("Take screenshot…", #selector(takeScreenshot)),
                              ("Edit menus…", #selector(editMenusTapped)),
@@ -590,6 +598,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         updateToggle()
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+    }
+
+    @objc func openSettings() {
+        SettingsWindowController.shared.show()
     }
 
     @objc func showLog() {

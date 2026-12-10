@@ -34,7 +34,11 @@ Then try it: in Safari, press and hold still for half a second, slide towards a 
 
 ### Using it
 
-- The ◎ menu bar icon has **Hold menu on** (to turn it on or off), **Take screenshot…**, **Edit menus…**, **Open test window**, **Show log**, the two permission settings, and **Quit**.
+- The ◎ menu bar icon has **Hold menu on** (to turn it on or off), **Settings…** (⌘,), **Take screenshot…**, **Edit menus…**, **Open test window**, **Show log**, the two permission settings, and **Quit**.
+- **Settings…** opens a window with three tabs. Changes apply the next time you hold:
+  - **Appearance:** a live preview of the menu; primary colour (the pick, hold ring and flick badge; eight presets or any colour); secondary colour (icons and labels: automatic or custom); System, Light or Dark mode; Frosted or Clear glass; Small, Standard or Large size; whether the app's icon shows in the middle.
+  - **Behaviour:** hold time, the hold ring, flick, automatic menus, haptic feedback and animations. Hold time, flick and automatic menus set here take priority over menus.json.
+  - **General:** on/off, open at login, edit or rebuild menus, permissions, the log, and Reset to defaults.
 - The first screenshot asks for **Screen Recording** permission. Turn on HoldMenu under **System Settings → Privacy & Security → Screen Recording**, or screenshots show only the desktop.
 - **Update** to the latest version: `cd ~/Desktop/Projects/HoldMenu && git pull && ./install.sh`
 - **Remove** it: `cd ~/Desktop/Projects/HoldMenu && ./uninstall.sh`. Your menus.json is kept.

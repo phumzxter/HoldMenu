@@ -42,7 +42,7 @@ final class GlassMenuView: RoundMenuDrawView {
             let l = CALayer()
             l.frame = CGRect(x: p.x - 2, y: p.y - 2, width: 4, height: 4)
             l.cornerRadius = 2
-            l.backgroundColor = NSColor.labelColor.withAlphaComponent(0.28).cgColor
+            l.backgroundColor = Self.ink.withAlphaComponent(0.28).cgColor
             layer?.addSublayer(l)
             hintDots.append(l)
         }
@@ -58,20 +58,21 @@ final class GlassMenuView: RoundMenuDrawView {
             let s = Self.outerButtonSize
             let g = NSGlassEffectView(frame: NSRect(x: 0, y: 0, width: s, height: s))
             g.cornerRadius = s / 2
+            g.style = Prefs.clearGlass ? .clear : .regular
             let content = NSView(frame: g.bounds)
             content.wantsLayer = true
             let pick = CALayer()
             pick.frame = content.bounds.insetBy(dx: 2, dy: 2)
             pick.cornerRadius = (s - 4) / 2
-            pick.backgroundColor = petalPink.cgColor
+            pick.backgroundColor = Prefs.accent.cgColor
             pick.opacity = 0
-            pick.shadowColor = petalPink.cgColor
+            pick.shadowColor = Prefs.accent.cgColor
             pick.shadowOpacity = 0.6
             pick.shadowRadius = 5
             pick.shadowOffset = .zero
             content.layer?.addSublayer(pick)
             outerDots.append(pick)
-            let icon = Self.iconView(for: action, box: s, iconSize: 12)
+            let icon = Self.iconView(for: action, box: s, iconSize: 12 * Prefs.scale)
             content.addSubview(icon)
             g.contentView = content
             g.isHidden = true
@@ -83,6 +84,7 @@ final class GlassMenuView: RoundMenuDrawView {
 
         let disc = NSGlassEffectView(frame: NSRect(x: c.x - d / 2, y: c.y - d / 2, width: d, height: d))
         disc.cornerRadius = d / 2
+        disc.style = Prefs.clearGlass ? .clear : .regular
         discContent = NSView(frame: disc.bounds)
         discContent.wantsLayer = true
         disc.contentView = discContent
@@ -92,8 +94,8 @@ final class GlassMenuView: RoundMenuDrawView {
         let ds = Self.buttonSize
         dot.bounds = CGRect(x: 0, y: 0, width: ds, height: ds)
         dot.cornerRadius = ds / 2
-        dot.backgroundColor = petalPink.cgColor
-        dot.shadowColor = petalPink.cgColor
+        dot.backgroundColor = Prefs.accent.cgColor
+        dot.shadowColor = Prefs.accent.cgColor
         dot.shadowOpacity = 0.6
         dot.shadowRadius = 6
         dot.shadowOffset = .zero
@@ -104,7 +106,7 @@ final class GlassMenuView: RoundMenuDrawView {
         for (i, action) in actions.enumerated() {
             let a = Self.angle(i, count: actions.count)
             let p = NSPoint(x: dc.x + Self.ringRadius * cos(a), y: dc.y + Self.ringRadius * sin(a))
-            let v = Self.iconView(for: action, box: ds, iconSize: 14)
+            let v = Self.iconView(for: action, box: ds, iconSize: 14 * Prefs.scale)
             v.frame.origin = NSPoint(x: p.x - ds / 2, y: p.y - ds / 2)
             discContent.addSubview(v)
             iconViews.append(v)
@@ -120,7 +122,7 @@ final class GlassMenuView: RoundMenuDrawView {
         nameLabel.frame = NSRect(x: dc.x - w / 2, y: dc.y - 15, width: w, height: 30)
         nameLabel.alignment = .center
         nameLabel.font = .systemFont(ofSize: 10, weight: .semibold)
-        nameLabel.textColor = .labelColor
+        nameLabel.textColor = Self.ink
         nameLabel.maximumNumberOfLines = 2
         nameLabel.lineBreakMode = .byTruncatingTail
         nameLabel.alphaValue = 0
@@ -222,10 +224,12 @@ final class GlassMenuView: RoundMenuDrawView {
         }
         let name: String? = highlighted.flatMap { $0 < actions.count ? actions[$0].name : nil }
             ?? outerHighlighted.flatMap { $0 < outer.count ? outer[$0].name : nil }
-        if let n = name { nameLabel.stringValue = n }
+        // With no app icon, the middle shows the app's name until you point at something.
+        let restName: String? = appIcon == nil && !appName.isEmpty ? appName : nil
+        if let n = name ?? restName { nameLabel.stringValue = n }
         NSAnimationContext.runAnimationGroup { ctx in
             ctx.duration = animated ? 0.12 : 0
-            nameLabel.animator().alphaValue = name == nil ? 0 : 1
+            nameLabel.animator().alphaValue = name != nil ? 1 : (restName != nil ? 0.6 : 0)
             appIconView.animator().alphaValue = name == nil ? 1 : 0
         }
     }
@@ -256,7 +260,7 @@ final class GlassMenuView: RoundMenuDrawView {
            let img = NSImage(systemSymbolName: name, accessibilityDescription: action.name)?
             .withSymbolConfiguration(.init(pointSize: ratio == nil ? iconSize : iconSize - 2, weight: .semibold)) {
             let iv = NSImageView(image: img)
-            iv.contentTintColor = .labelColor
+            iv.contentTintColor = Self.ink
             let sz = img.size
             iv.frame = NSRect(x: (box - sz.width) / 2, y: (box - sz.height) / 2 + (ratio == nil ? 0 : 4),
                               width: sz.width, height: sz.height)
@@ -264,7 +268,7 @@ final class GlassMenuView: RoundMenuDrawView {
             if let ratio = ratio {
                 let t = NSTextField(labelWithString: ratio)
                 t.font = .systemFont(ofSize: 7, weight: .bold)
-                t.textColor = .labelColor
+                t.textColor = Self.ink
                 t.alignment = .center
                 t.frame = NSRect(x: 0, y: box / 2 - 13, width: box, height: 10)
                 v.addSubview(t)
@@ -273,7 +277,7 @@ final class GlassMenuView: RoundMenuDrawView {
             let word = action.label.split(separator: " ").first.map(String.init) ?? action.label
             let t = NSTextField(labelWithString: String(word.prefix(6)))
             t.font = .systemFont(ofSize: 8.5, weight: .semibold)
-            t.textColor = .labelColor
+            t.textColor = Self.ink
             t.alignment = .center
             t.frame = NSRect(x: 0, y: (box - 12) / 2, width: box, height: 12)
             v.addSubview(t)
@@ -281,10 +285,13 @@ final class GlassMenuView: RoundMenuDrawView {
         return v
     }
 
+    // Unpicked icons and names: the Icon colour setting, or the appearance's own label colour.
+    private static var ink: NSColor { Prefs.iconColor ?? .labelColor }
+
     private static func tint(_ v: NSView, selected: Bool) {
         for sub in v.subviews {
-            if let iv = sub as? NSImageView { iv.contentTintColor = selected ? .white : .labelColor }
-            if let t = sub as? NSTextField { t.textColor = selected ? .white : .labelColor }
+            if let iv = sub as? NSImageView { iv.contentTintColor = selected ? .white : Self.ink }
+            if let t = sub as? NSTextField { t.textColor = selected ? .white : Self.ink }
         }
     }
 }
