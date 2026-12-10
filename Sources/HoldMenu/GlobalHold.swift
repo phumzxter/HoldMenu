@@ -445,11 +445,13 @@ final class GlobalHold {
         }
         RunLoop.main.add(t, forMode: .common)
         holdTimer = t
+        HoldRing.shared.start(at: toCocoa(downPoint), duration: MenuConfigStore.shared.holdSeconds)
     }
 
     private func cancelTimer() {
         holdTimer?.invalidate()
         holdTimer = nil
+        HoldRing.shared.stop()
     }
 
     // Held long enough: pick the menus, tick, and draw the menu a moment later unless you flick first.
@@ -462,6 +464,7 @@ final class GlobalHold {
         armed = true
         flicking = false
         lastPick = nil
+        HoldRing.shared.stop()
         NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now)
         guard MenuConfigStore.shared.flickOn else {
             openMenu(at: downPoint)
@@ -581,16 +584,16 @@ final class GlobalHold {
         }
         // Bloom: a quick spring from slightly smaller, around the centre.
         if let layer = container.layer, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
-            layer.anchorPoint = CGPoint(x: 0.5, y: 0.5)
-            layer.position = CGPoint(x: d / 2, y: d / 2)
-            let spring = CASpringAnimation(keyPath: "transform.scale")
-            spring.fromValue = 0.82
-            spring.toValue = 1
+            // Scale about the centre (AppKit keeps a view layer's anchor at its corner).
+            let spring = CASpringAnimation(keyPath: "transform")
+            spring.fromValue = scaledAboutCentre(0.82, size: d)
+            spring.toValue = CATransform3DIdentity
             spring.mass = 0.6
             spring.stiffness = 320
             spring.damping = 18
             spring.duration = spring.settlingDuration
             layer.add(spring, forKey: "bloom")
+            if #available(macOS 26.0, *) { (view as? GlassMenuView)?.bloomIcons() }
         }
         self.panel = panel
         drawView = view
@@ -599,10 +602,36 @@ final class GlobalHold {
                  + (outer.isEmpty ? "" : " | outer: " + outer.map { $0.name }.joined(separator: ", ")))
     }
 
+    private func scaledAboutCentre(_ k: CGFloat, size: CGFloat) -> CATransform3D {
+        let t = size / 2 * (1 - k)
+        return CATransform3DScale(CATransform3DMakeTranslation(t, t, 0), k, k, 1)
+    }
+
+    // A quick fade and shrink rather than vanishing.
     private func closeMenu() {
-        panel?.orderOut(nil)
-        panel = nil
+        guard let panel = panel else { return }
+        self.panel = nil
         drawView = nil
+        if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            panel.orderOut(nil)
+            return
+        }
+        if let layer = panel.contentView?.layer {
+            let size = panel.frame.width
+            let shrink = CABasicAnimation(keyPath: "transform")
+            shrink.fromValue = CATransform3DIdentity
+            shrink.toValue = scaledAboutCentre(0.9, size: size)
+            shrink.duration = 0.16
+            shrink.timingFunction = CAMediaTimingFunction(name: .easeIn)
+            shrink.fillMode = .forwards
+            shrink.isRemovedOnCompletion = false
+            layer.add(shrink, forKey: "exit")
+        }
+        NSAnimationContext.runAnimationGroup({ ctx in
+            ctx.duration = 0.16
+            ctx.timingFunction = CAMediaTimingFunction(name: .easeIn)
+            panel.animator().alphaValue = 0
+        }, completionHandler: { panel.orderOut(nil) })
     }
 
     // Follows the finger: highlights the picked button, fades the outer ring in, ticks on each change.

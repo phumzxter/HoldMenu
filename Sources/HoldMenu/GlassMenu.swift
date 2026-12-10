@@ -126,6 +126,36 @@ final class GlassMenuView: RoundMenuDrawView {
         refresh(animated: false)
     }
 
+    // Icons open outward from the middle one after another, like petals.
+    func bloomIcons() {
+        let mid = CGPoint(x: Self.diameter / 2, y: Self.diameter / 2)
+        let now = CACurrentMediaTime()
+        for (i, v) in ([appIconView] + iconViews).enumerated() {
+            v.wantsLayer = true
+            guard let l = v.layer else { continue }
+            let f = v.frame
+            let dx = (mid.x - f.midX) * 0.75, dy = (mid.y - f.midY) * 0.75
+            let begin = now + 0.02 + Double(i) * 0.014
+            let move = CASpringAnimation(keyPath: "transform")
+            move.fromValue = CATransform3DMakeTranslation(dx, dy, 0)
+            move.toValue = CATransform3DIdentity
+            move.mass = 0.5
+            move.stiffness = 300
+            move.damping = 17
+            move.duration = move.settlingDuration
+            move.beginTime = begin
+            move.fillMode = .backwards
+            l.add(move, forKey: "petal")
+            let fade = CABasicAnimation(keyPath: "opacity")
+            fade.fromValue = 0
+            fade.toValue = 1
+            fade.duration = 0.14
+            fade.beginTime = begin
+            fade.fillMode = .backwards
+            l.add(fade, forKey: "petalFade")
+        }
+    }
+
     private func refresh(animated: Bool) {
         guard built else { return }
         if let i = highlighted, i < iconViews.count {
@@ -191,6 +221,7 @@ final class GlassMenuView: RoundMenuDrawView {
     // An icon (with the shape under it for shaped screenshots), or a short word if there's no icon.
     private static func iconView(for action: MenuAction, box: CGFloat, iconSize: CGFloat) -> NSView {
         let v = NSView(frame: NSRect(x: 0, y: 0, width: box, height: box))
+        v.wantsLayer = true
         let ratio = action.kind == .screenshot ? action.shotRatio : nil
         if let name = MenuIcons.symbolName(for: action),
            let img = NSImage(systemSymbolName: name, accessibilityDescription: action.name)?
