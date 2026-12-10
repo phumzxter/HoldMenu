@@ -36,10 +36,11 @@ Then try it: in Safari, press and hold still for half a second, slide towards a 
 
 - The petal menu bar icon has **Hold menu on** (to turn it on or off), **Settings…** (⌘,), **Welcome & how to use…**, **Take screenshot…**, a **Troubleshooting** submenu (Edit menus, Rebuild automatic menus, Open test window, Show log, and the two permission settings), and **Quit**.
 - The first time it opens, a short **welcome** walks you through it: a live demo, the Accessibility permission (its status updates as you allow it), a practice pad where you can try a hold without running anything, and where to find HoldMenu afterwards. **Welcome & how to use…** in the menu bar menu shows it again.
-- **Settings…** opens a window with three tabs. Changes apply the next time you hold:
+- **Settings…** opens a window with four tabs. Changes apply the next time you hold:
   - **Appearance:** a live preview of the menu; primary colour (the pick, hold ring and flick badge; eight presets or any colour); secondary colour (icons and labels: automatic or custom); System, Light or Dark mode; Frosted or Clear glass; Small, Standard or Large size; whether the app's icon shows in the middle.
+  - **Menus:** pick an app (any app with its own menu, every running app, or "Any other app") and change its round menu with a live preview. Rename, drag to reorder or remove actions on the inner and outer ring; add one by recording a keyboard shortcut, as a screenshot, or straight from that app's own menu bar (commands without a shortcut work too). **Restore…** puts back the built-in menu; for other apps, **Use automatic…** goes back to the menu built from the app's menu bar. Changes are saved straight away.
   - **Behaviour:** hold time, the hold ring, flick, automatic menus, haptic feedback and animations. Hold time, flick and automatic menus set here take priority over menus.json.
-  - **General:** on/off, open at login, edit or rebuild menus, permissions, the log, and Reset to defaults.
+  - **General:** on/off, open at login, open menus.json or rebuild automatic menus, permissions, the log, and Reset to defaults.
 - The first screenshot asks for **Screen Recording** permission. Turn on HoldMenu under **System Settings → Privacy & Security → Screen Recording**, or screenshots show only the desktop.
 - **Update** to the latest version: `cd ~/Desktop/Projects/HoldMenu && git pull && ./install.sh`
 - **Remove** it: `cd ~/Desktop/Projects/HoldMenu && ./uninstall.sh`. Your menus.json is kept.
@@ -59,7 +60,7 @@ Then try it: in Safari, press and hold still for half a second, slide towards a 
 
 ## Per-app menus
 
-The menus live in `~/Library/Application Support/HoldMenu/menus.json`, which is created on first run. Click **Edit menus…** in the test window to open it. Changes apply on your next hold, with no restart.
+The menus live in `~/Library/Application Support/HoldMenu/menus.json`, which is created on first run. The easiest way to change it is **Settings → Menus**; to edit the file by hand, choose **Troubleshooting → Edit menus…** in the menu bar menu. Changes apply on your next hold, with no restart.
 
 Built-in menus:
 

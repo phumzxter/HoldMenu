@@ -124,6 +124,40 @@ final class AutoMenus {
                           kind: .menuItem, menuPath: a.path, hasShortcut: code != nil)
     }
 
+    // The saved automatic menu for an app (inner ring first), if one has been built.
+    func saved(for bundleID: String) -> [AutoAction]? { entries[bundleID]?.actions }
+
+    // Every command in an app's menu bar (one submenu deep), grouped by top menu, for Settings → Menus.
+    static func allItems(pid: pid_t) -> [(menu: String, items: [AutoAction])] {
+        let appEl = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(appEl, 1.0)
+        guard let bar: AXUIElement = attr(appEl, kAXMenuBarAttribute) else { return [] }
+        var out: [(menu: String, items: [AutoAction])] = []
+        for (topIndex, top) in (attr(bar, kAXChildrenAttribute) as [AXUIElement]? ?? []).enumerated() {
+            guard topIndex > 0, let topTitle: String = attr(top, kAXTitleAttribute), !topTitle.isEmpty,
+                  !["help", "services"].contains(topTitle.lowercased()) else { continue }
+            var items: [AutoAction] = []
+            func walk(_ menu: AXUIElement, path: [String], depth: Int) {
+                for item in (attr(menu, kAXChildrenAttribute) as [AXUIElement]? ?? []) {
+                    guard let raw: String = attr(item, kAXTitleAttribute) else { continue }
+                    let title = clean(raw)
+                    if title.isEmpty { continue }
+                    let sub: [AXUIElement] = attr(item, kAXChildrenAttribute) ?? []
+                    if let submenu = sub.first {
+                        if depth == 0 { walk(submenu, path: path + [raw], depth: 1) }
+                        continue
+                    }
+                    let (key, mods) = shortcut(item)
+                    items.append(AutoAction(label: shortLabel(title), name: String(title.prefix(28)), path: path + [raw],
+                                            key: key, modifiers: mods.isEmpty ? nil : mods))
+                }
+            }
+            for menu in (attr(top, kAXChildrenAttribute) as [AXUIElement]? ?? []) { walk(menu, path: [topTitle], depth: 0) }
+            if !items.isEmpty { out.append((topTitle, items)) }
+        }
+        return out
+    }
+
     func rebuildAll() {
         entries = [:]
         failedAt = [:]
@@ -279,7 +313,7 @@ final class AutoMenus {
     }
 
     // "Undo Typing" -> "Undo", "Export…" -> "Export".
-    private static func clean(_ s: String) -> String {
+    static func clean(_ s: String) -> String {
         var t = s.replacingOccurrences(of: "…", with: "").replacingOccurrences(of: "...", with: "")
             .trimmingCharacters(in: .whitespaces)
         for verb in ["Undo", "Redo"] where t.hasPrefix(verb + " ") { t = verb }
@@ -299,7 +333,7 @@ final class AutoMenus {
     }
 
     // The item's keyboard shortcut as a keyCodeTable name and modifiers, if it has one we can type.
-    private static func shortcut(_ item: AXUIElement) -> (String?, [String]) {
+    static func shortcut(_ item: AXUIElement) -> (String?, [String]) {
         let modsRaw: Int = attr(item, kAXMenuItemCmdModifiersAttribute) ?? 0
         var key: String?
         if let vk: Int = attr(item, kAXMenuItemCmdVirtualKeyAttribute),

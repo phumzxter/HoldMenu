@@ -20,6 +20,8 @@ import AppKit
 // "more": a second list of up to 8 actions for the outer ring (slide further out to reach them).
 // Modifiers: cmd, shift, option (or alt), ctrl (or control). Leave modifiers out for a plain key.
 // "icon": optional SF Symbol name (e.g. "scissors"); without it HoldMenu picks one from the name.
+// "path": optional menu bar item to press instead, e.g. ["File", "Export…"]; "key" is then only a
+//         fallback and may be "". Settings → Menus writes these for you.
 // 2 to 8 actions per app; they are placed clockwise starting at the top.
 
 struct ActionConfig: Codable {
@@ -28,6 +30,7 @@ struct ActionConfig: Codable {
     var key: String
     var modifiers: [String]?
     var icon: String?   // optional SF Symbol name; otherwise one is picked from the action's name
+    var path: [String]? // optional menu bar item to press, e.g. ["File", "Export…"]; key is then the fallback ("" = none)
 }
 
 struct AppConfig: Codable {
@@ -270,6 +273,21 @@ final class MenuConfigStore {
 
     private var cached: MenuConfig?
     private var cachedDate: Date?
+    private(set) var loadFailed = false   // menus.json didn't parse: Settings won't overwrite it
+
+    // Writes the whole config to menus.json (Settings → Menus). Applies on the next hold.
+    func save(_ c: MenuConfig) {
+        guard !loadFailed else { return }
+        do {
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+            try encoder.encode(c).write(to: url, options: .atomic)
+            cached = c
+            cachedDate = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date
+        } catch {
+            writeLog("[config] could not save menus.json: \(error.localizedDescription)")
+        }
+    }
 
     // Writes the built-in menus to menus.json if the file doesn't exist yet.
     func ensureFile() {
@@ -298,7 +316,9 @@ final class MenuConfigStore {
                 c.apps[id] = app
             }
             writeLog("[config] loaded menus for \(c.apps.count) apps")
+            loadFailed = false
         } catch {
+            loadFailed = true
             writeLog("[config] menus.json has a mistake, using built-in menus until it's fixed: \(error)")
             c = defaultMenuConfig()
         }
@@ -371,6 +391,12 @@ final class MenuConfigStore {
         var out: [MenuAction] = []
         for a in list.prefix(8) {
             let k = a.key.lowercased()
+            if let path = a.path, path.count >= 2 {
+                let code = keyCodeTable[k]
+                out.append(MenuAction(label: a.label, name: a.name, keyCode: code ?? 0, flags: eventFlags(a.modifiers),
+                                      kind: .menuItem, menuPath: path, hasShortcut: code != nil, icon: a.icon))
+                continue
+            }
             if k == screenshotKey || k.hasPrefix(screenshotKey + ":") {
                 let ratio = k.hasPrefix(screenshotKey + ":") ? String(k.dropFirst(screenshotKey.count + 1)) : nil
                 out.append(MenuAction(label: a.label, name: a.name, keyCode: 0, flags: [], kind: .screenshot, shotRatio: ratio, icon: a.icon))

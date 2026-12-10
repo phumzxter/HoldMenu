@@ -27,6 +27,7 @@ struct SettingsView: View {
     var body: some View {
         TabView {
             AppearanceTab().tabItem { Label("Appearance", systemImage: "paintpalette") }
+            MenusTab().tabItem { Label("Menus", systemImage: "circle.grid.cross") }
             BehaviourTab().tabItem { Label("Behaviour", systemImage: "hand.tap") }
             GeneralTab().tabItem { Label("General", systemImage: "gearshape") }
         }
@@ -259,7 +260,7 @@ private struct GeneralTab: View {
                 }))
             }
             Section("Menus") {
-                LabeledContent("Your own menus") { Button("Edit menus…") { app?.editMenusTapped() } }
+                LabeledContent("Menus file (advanced)") { Button("Open menus.json") { app?.editMenusTapped() } }
                 LabeledContent("Automatic menus") { Button("Rebuild") { app?.rebuildAutoMenus() } }
             }
             Section("Permissions") {
@@ -287,6 +288,7 @@ private struct GeneralTab: View {
 enum SettingsSnapshot {
     static func run(into dir: String) {
         let tabs: [(String, AnyView)] = [("appearance", AnyView(AppearanceTab())),
+                                         ("menus", AnyView(MenusTab())),
                                          ("behaviour", AnyView(BehaviourTab())),
                                          ("general", AnyView(GeneralTab()))]
         var windows: [NSWindow] = []
