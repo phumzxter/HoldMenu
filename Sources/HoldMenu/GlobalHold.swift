@@ -402,7 +402,7 @@ final class GlobalHold {
         case .leftMouseUp:
             if panel != nil {
                 let pick = selection(event.location)
-                closeMenu()
+                closeMenu(picked: pick != nil)
                 disarm()
                 run(pick)
                 return nil
@@ -607,15 +607,25 @@ final class GlobalHold {
         return CATransform3DScale(CATransform3DMakeTranslation(t, t, 0), k, k, 1)
     }
 
-    // A quick fade and shrink rather than vanishing.
-    private func closeMenu() {
+    // A quick fade and shrink rather than vanishing. After a pick, the picked action pops first.
+    private func closeMenu(picked: Bool = false) {
         guard let panel = panel else { return }
+        let view = drawView
         self.panel = nil
         drawView = nil
         if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
             panel.orderOut(nil)
             return
         }
+        if picked, #available(macOS 26.0, *), let glass = view as? GlassMenuView {
+            glass.confirmPick()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.09) { [weak self] in self?.fadeOut(panel) }
+        } else {
+            fadeOut(panel)
+        }
+    }
+
+    private func fadeOut(_ panel: NSPanel) {
         if let layer = panel.contentView?.layer {
             let size = panel.frame.width
             let shrink = CABasicAnimation(keyPath: "transform")

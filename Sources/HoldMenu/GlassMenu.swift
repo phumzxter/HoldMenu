@@ -65,6 +65,10 @@ final class GlassMenuView: RoundMenuDrawView {
             pick.cornerRadius = (s - 4) / 2
             pick.backgroundColor = petalPink.cgColor
             pick.opacity = 0
+            pick.shadowColor = petalPink.cgColor
+            pick.shadowOpacity = 0.6
+            pick.shadowRadius = 5
+            pick.shadowOffset = .zero
             content.layer?.addSublayer(pick)
             outerDots.append(pick)
             let icon = Self.iconView(for: action, box: s, iconSize: 12)
@@ -124,6 +128,31 @@ final class GlassMenuView: RoundMenuDrawView {
 
         layoutOuter()
         refresh(animated: false)
+    }
+
+    // The picked action pops (grows and glows) just before the menu fades.
+    func confirmPick() {
+        let target: CALayer?
+        if highlighted != nil { target = dot }
+        else if let i = outerHighlighted, i < outerDots.count { target = outerDots[i] }
+        else { target = nil }
+        guard let l = target else { return }
+        let pop = CASpringAnimation(keyPath: "transform.scale")
+        pop.fromValue = 1
+        pop.toValue = 1.28
+        pop.mass = 0.4
+        pop.stiffness = 400
+        pop.damping = 14
+        pop.duration = 0.25
+        pop.fillMode = .forwards
+        pop.isRemovedOnCompletion = false
+        l.add(pop, forKey: "pop")
+        let glow = CABasicAnimation(keyPath: "shadowRadius")
+        glow.toValue = 14
+        glow.duration = 0.2
+        glow.fillMode = .forwards
+        glow.isRemovedOnCompletion = false
+        l.add(glow, forKey: "glow")
     }
 
     // Icons open outward from the middle one after another, like petals.
