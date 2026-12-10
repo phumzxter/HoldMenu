@@ -126,8 +126,10 @@ private struct Swatch: View {
 }
 
 // A live round menu that redraws whenever a setting changes.
-private struct MenuPreview: NSViewRepresentable {
+struct MenuPreview: NSViewRepresentable {
     let token: String
+    var width: CGFloat = 468
+    var height: CGFloat = 230
 
     func makeNSView(context: Context) -> NSView {
         let v = NSView()
@@ -141,7 +143,7 @@ private struct MenuPreview: NSViewRepresentable {
         host.subviews.forEach { $0.removeFromSuperview() }
         host.appearance = Prefs.appearance
 
-        let w: CGFloat = 468, h: CGFloat = 230
+        let w = width, h = height
         // A colourful backdrop, so you can see the glass bend and blur what's behind it.
         let backdrop = NSView(frame: NSRect(x: 0, y: 0, width: w, height: h))
         backdrop.wantsLayer = true
@@ -153,7 +155,7 @@ private struct MenuPreview: NSViewRepresentable {
         g.startPoint = CGPoint(x: 0, y: 0)
         g.endPoint = CGPoint(x: 1, y: 1)
         backdrop.layer?.addSublayer(g)
-        for (x, y, r) in [(90.0, 150.0, 46.0), (380.0, 70.0, 60.0), (300.0, 190.0, 26.0)] {
+        for (x, y, r) in [(0.19, 0.65, 46.0), (0.81, 0.3, 60.0), (0.64, 0.83, 26.0)].map({ (w * $0.0, h * $0.1, $0.2) }) {
             let dot = CALayer()
             dot.frame = CGRect(x: x - r, y: y - r, width: 2 * r, height: 2 * r)
             dot.cornerRadius = r
