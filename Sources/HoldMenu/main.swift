@@ -489,6 +489,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NSApp.applicationIconImage = SliceLogo.appIcon(size: 512)
         License.shared.start()
         if LicenseCLI.run(cliArgs) { return }
+        if cliArgs.contains("--check-menus") { MenuCheck.run() }
         License.shared.onChange = { [weak self] in self?.refreshLicenseItems?() }
         if cliArgs.contains("--license") { LicenseWindowController.shared.show() }
         if let i = cliArgs.firstIndex(of: "--settings-snap"), i + 1 < cliArgs.count {

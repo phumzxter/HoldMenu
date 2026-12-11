@@ -71,8 +71,11 @@ Built-in menus:
 | --- | --- |
 | Browsers: Safari, Chrome, Arc, Ardia, Firefox, Edge, Brave | ↑ New tab, ↗ Forward, → Next tab, ↘ Reopen closed tab, ↓ Close tab, ↙ Screenshot, ← Previous tab, ↖ Back |
 | Terminals, for Claude Code: Terminal, iTerm2, Ghostty, Warp, kitty | Esc (interrupt), Shift+Tab (switch mode), Return, Ctrl+C, Up (previous prompt), New tab, Screenshot |
-| DaVinci Resolve | Play/Stop, Split clip, Redo, Undo, Selection mode, Blade mode, Screenshot |
-| Editors: VS Code, Cursor, Zed | Command palette, Save, Toggle terminal, Undo, Find, Quick open, Screenshot |
+| Apple apps: Mail, Messages, Notes, Calendar, Reminders, Photos, Preview, Music, Pages, Keynote, Numbers, Xcode, Maps, Freeform, Podcasts, TV, iMovie, Final Cut Pro, Logic Pro, GarageBand | Each app's own most-used actions, e.g. Mail: New message, Reply, Reply all, Forward, Archive, Delete |
+| Chat and meetings: Slack, Discord, Zoom, Microsoft Teams, WhatsApp, Telegram | E.g. Zoom: Mute, Video, Share screen, Raise hand, Chat, Leave |
+| Work: Notion, Obsidian, Word, Excel, PowerPoint, Outlook, Linear, Things 3, Todoist, 1Password, Spotify, ChatGPT, Claude | Each app's own most-used actions |
+| Design and video: Figma, Photoshop, Illustrator, Premiere Pro, Lightroom Classic, After Effects, Sketch, Affinity Designer 2, Affinity Photo 2, Blender, CapCut, Canva, Framer, DaVinci Resolve | Tools (Move, Brush, Pen…), Undo/Redo, zoom, export |
+| Code: VS Code, Cursor, Zed, Sublime Text, JetBrains IDEs, Android Studio | E.g. VS Code: Command palette, Quick open, Back, Forward, Toggle terminal, Search in files, Comment, Sidebar |
 | Finder | New tab, Next tab, Forward, New folder, Back, Previous tab, Screenshot |
 | Any other app | Built automatically from the app's own menu bar (see below), plus Screenshot |
 

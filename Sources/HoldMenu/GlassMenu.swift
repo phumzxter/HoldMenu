@@ -15,6 +15,7 @@ final class GlassMenuView: RoundMenuDrawView {
     private var innerSlices: [CAShapeLayer] = []
     private let appIconView = NSImageView()
     private let nameLabel = NSTextField(wrappingLabelWithString: "")
+    private let shortcutLabel = NSTextField(labelWithString: "")
     private var outerDisc: NSGlassEffectView?
     private let outerHolder = NSView()
     private var outerIcons: [NSView] = []
@@ -154,6 +155,12 @@ final class GlassMenuView: RoundMenuDrawView {
         nameLabel.allowsDefaultTighteningForTruncation = true
         nameLabel.alphaValue = 0
         discContent.addSubview(nameLabel)
+        shortcutLabel.frame = NSRect(x: dc.x - w / 2, y: dc.y - 25 * Prefs.scale, width: w, height: 13)
+        shortcutLabel.alignment = .center
+        shortcutLabel.font = .monospacedSystemFont(ofSize: 9 * Prefs.scale, weight: .medium)
+        shortcutLabel.textColor = Self.ink.withAlphaComponent(0.55)
+        shortcutLabel.alphaValue = 0
+        discContent.addSubview(shortcutLabel)
 
         layoutOuter()
         refresh(animated: false)
@@ -243,12 +250,20 @@ final class GlassMenuView: RoundMenuDrawView {
         for (i, v) in outerIcons.enumerated() {
             Self.tint(v, selected: i == outerHighlighted)
             v.alphaValue = (!anyPick || i == outerHighlighted ? 1 : 0.6) * (outerUnavailable.contains(i) ? 0.4 : 1)
+            let a = Self.angle(i, count: outerIcons.count)
+            v.layer?.setAffineTransform(i == outerHighlighted
+                ? CGAffineTransform(translationX: Self.push * cos(a), y: Self.push * sin(a)) : .identity)
         }
         let pickedOff = (highlighted.map { unavailable.contains($0) } ?? false)
             || (outerHighlighted.map { outerUnavailable.contains($0) } ?? false)
-        let name: String? = (highlighted.flatMap { $0 < actions.count ? actions[$0].name : nil }
-            ?? outerHighlighted.flatMap { $0 < outer.count ? outer[$0].name : nil })
-            .map { pickedOff ? "\($0)\nnot available" : $0 }
+        let picked: MenuAction? = highlighted.flatMap { $0 < actions.count ? actions[$0] : nil }
+            ?? outerHighlighted.flatMap { $0 < outer.count ? outer[$0] : nil }
+        let name: String? = picked.map { pickedOff ? "\($0.name)\nnot available" : $0.name }
+        // The shortcut under the name, so it's learnt along the way (not for greyed-out picks).
+        let shortcut = pickedOff ? nil : picked?.shortcutText
+        if let sc = shortcut { shortcutLabel.stringValue = sc }
+        let w = 2 * Self.hubRadius + 6, mid = Self.diameter / 2
+        nameLabel.frame = NSRect(x: mid - w / 2, y: mid - 15 + (shortcut != nil ? 5 * Prefs.scale : 0), width: w, height: 30)
         // With no app icon, the middle shows the app's name until you point at something.
         let restName: String? = appIcon == nil && !appName.isEmpty ? appName : nil
         if let n = name ?? restName { nameLabel.stringValue = n }
@@ -257,6 +272,7 @@ final class GlassMenuView: RoundMenuDrawView {
         NSAnimationContext.runAnimationGroup { ctx in
             ctx.duration = animated ? 0.12 : 0
             nameLabel.animator().alphaValue = name != nil ? (pickedOff ? 0.6 : 1) : (restName != nil ? 0.6 : 0)
+            shortcutLabel.animator().alphaValue = shortcut != nil ? 1 : 0
             appIconView.animator().alphaValue = name == nil ? 1 : 0
         }
     }

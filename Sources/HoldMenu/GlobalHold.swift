@@ -301,6 +301,10 @@ final class GlobalHold {
     private var source: CFRunLoopSource?
     private var pendingDown: CGEvent?        // the held-back press, replayed if it turns out to be a normal click
     private var downPoint = CGPoint.zero     // where the press started (Quartz coordinates, origin top-left)
+    // Near a screen edge the cursor stops, but a mouse or trackpad keeps reporting movement. That extra
+    // movement is added here, so a slice pointing off the screen can still be reached.
+    private var edgeOffset = CGPoint.zero
+    private var lastLocation = CGPoint.zero
     private var holdTimer: Timer?
     private var drawTimer: Timer?            // draws the menu a moment after the tick, unless you flick first
     private var armed = false                // held long enough: the app never gets this press
@@ -399,22 +403,25 @@ final class GlobalHold {
             if let app = app { AutoMenus.shared.prepare(app) }   // no-op when already built
             pendingDown = event.copy()
             downPoint = event.location
+            edgeOffset = .zero
+            lastLocation = event.location
             startTimer()
             return nil   // hold the press back for now
 
         case .leftMouseDragged:
+            let reach = reachPoint(event)
             if panel != nil {
-                track(event.location)
+                track(reach)
                 return nil
             }
             if armed {
                 // Moving off straight after the tick is a flick: the menu never draws.
-                if !flicking && distance(event.location) > flickDistance {
+                if !flicking && distance(reach) > flickDistance {
                     flicking = true
                     drawTimer?.invalidate()
                     drawTimer = nil
                 }
-                if flicking { track(event.location) }
+                if flicking { track(reach) }
                 return nil
             }
             if let down = pendingDown {
@@ -430,8 +437,9 @@ final class GlobalHold {
             return pass
 
         case .leftMouseUp:
+            if panel != nil || armed { _ = reachPoint(event) }
             if panel != nil {
-                let pick = usable(selection(event.location))
+                let pick = usable(selection(lastLocation.offset(by: edgeOffset)))
                 closeMenu(picked: pick != nil)
                 disarm()
                 run(pick)
@@ -439,7 +447,7 @@ final class GlobalHold {
             }
             if armed {
                 // Lifted before the menu drew: run whatever the slide points at (a flick), or cancel.
-                let pick = usable(selection(event.location))
+                let pick = usable(selection(lastLocation.offset(by: edgeOffset)))
                 let wasFlick = flicking
                 disarm()
                 if let pick = pick, let action = action(for: pick) {
@@ -547,6 +555,28 @@ final class GlobalHold {
             return app
         }
         return NSWorkspace.shared.frontmostApplication
+    }
+
+    // Where the finger would be if the screen had no edge (see edgeOffset).
+    private func reachPoint(_ event: CGEvent) -> CGPoint {
+        let loc = event.location
+        let dx = event.getDoubleValueField(.mouseEventDeltaX), dy = event.getDoubleValueField(.mouseEventDeltaY)
+        let movedX = loc.x - lastLocation.x, movedY = loc.y - lastLocation.y
+        // The cursor sits on a screen edge and moved less than the device did: it's pinned there.
+        let edge = Self.screenEdges(at: loc)
+        if edge.x, abs(dx) > abs(movedX) + 0.5, dx * movedX >= 0 { edgeOffset.x += dx - movedX }
+        if edge.y, abs(dy) > abs(movedY) + 0.5, dy * movedY >= 0 { edgeOffset.y += dy - movedY }
+        lastLocation = loc
+        return loc.offset(by: edgeOffset)
+    }
+
+    // Whether a point (Quartz coordinates) is on the left/right or top/bottom edge of the screen it's on.
+    private static func screenEdges(at p: CGPoint) -> (x: Bool, y: Bool) {
+        var count: UInt32 = 0
+        var id = CGDirectDisplayID()
+        guard CGGetDisplaysWithPoint(p, 1, &id, &count) == .success, count > 0 else { return (true, true) }
+        let b = CGDisplayBounds(id)
+        return (p.x <= b.minX + 1 || p.x >= b.maxX - 2, p.y <= b.minY + 1 || p.y >= b.maxY - 2)
     }
 
     private func distance(_ p: CGPoint) -> CGFloat {
@@ -833,4 +863,8 @@ final class GlobalHold {
         }
         writeLog("[global-hold] \(action.name) -> \(app?.localizedName ?? "front app")")
     }
+}
+
+private extension CGPoint {
+    func offset(by o: CGPoint) -> CGPoint { CGPoint(x: x + o.x, y: y + o.y) }
 }

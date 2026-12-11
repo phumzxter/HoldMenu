@@ -258,6 +258,8 @@ func defaultMenuConfig() -> MenuConfig {
         "com.microsoft.VSCode": "VS Code", "com.todesktop.230313mzl4w4u92": "Cursor", "dev.zed.Zed": "Zed",
     ]
     for (id, name) in editors { apps[id] = AppConfig(name: name, enabled: true, actions: editorMenu, more: editorMore) }
+    // Researched menus for popular apps (AppMenus.swift) replace the generic ones above where they overlap.
+    for (id, app) in researchedMenus { apps[id] = app }
     return MenuConfig(holdSeconds: 0.5, autoMenus: true, flick: true, apps: apps)
 }
 
@@ -429,5 +431,51 @@ final class MenuConfigStore {
             out.append(MenuAction(label: a.label, name: a.name, keyCode: code, flags: eventFlags(a.modifiers), icon: a.icon))
         }
         return out
+    }
+}
+
+// The shortcut as Mac menus write it ("⌘⇧T"), shown under the action's name while you point at it.
+extension MenuAction {
+    private static let keyNames: [CGKeyCode: String] = {
+        var t: [CGKeyCode: String] = [:]
+        for (k, code) in keyCodeTable { t[code] = k.count == 1 ? k.uppercased() : k.uppercased() }
+        let symbols: [String: String] = ["return": "↩", "tab": "⇥", "escape": "esc", "delete": "⌫", "forwarddelete": "⌦",
+                                         "left": "←", "right": "→", "up": "↑", "down": "↓", "space": "Space",
+                                         "home": "↖", "end": "↘", "pageup": "⇞", "pagedown": "⇟"]
+        for (k, sym) in symbols { if let code = keyCodeTable[k] { t[code] = sym } }
+        return t
+    }()
+
+    var shortcutText: String? {
+        guard kind != .screenshot, hasShortcut, let key = Self.keyNames[keyCode] else { return nil }
+        var s = ""
+        if flags.contains(.maskControl) { s += "⌃" }
+        if flags.contains(.maskAlternate) { s += "⌥" }
+        if flags.contains(.maskShift) { s += "⇧" }
+        if flags.contains(.maskCommand) { s += "⌘" }
+        return s + key
+    }
+}
+
+// Dev helper (--check-menus): for every running app with a built-in menu, looks up each action's
+// menu-bar path in the real app and prints which ones it can't find.
+enum MenuCheck {
+    static func run() {
+        let builtIn = defaultMenuConfig().apps
+        for app in NSWorkspace.shared.runningApplications where app.activationPolicy == .regular {
+            guard let id = app.bundleIdentifier, let cfg = builtIn[id] else { continue }
+            var found = 0, missing: [String] = [], greyed: [String] = []
+            for a in (cfg.actions ?? []) + (cfg.more ?? []) {
+                guard let path = a.path, path.count >= 2 else { continue }
+                switch AutoMenus.isEnabled(path: path, pid: app.processIdentifier) {
+                case nil: missing.append(path.joined(separator: " > "))
+                case false?: found += 1; greyed.append(a.name)
+                case true?: found += 1
+                }
+            }
+            print("\(cfg.name ?? id): \(found) paths found" + (greyed.isEmpty ? "" : " (greyed now: \(greyed.joined(separator: ", ")))"))
+            for m in missing { print("   NOT FOUND: \(m)") }
+        }
+        exit(0)
     }
 }

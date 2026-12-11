@@ -381,9 +381,11 @@ final class AutoMenus {
             if i > 0, children.count == 1, (attr(children[0], kAXRoleAttribute) as String?) == kAXMenuRole {
                 children = attr(children[0], kAXChildrenAttribute) ?? []
             }
-            let titles = children.map { (attr($0, kAXTitleAttribute) as String?) ?? "" }
-            var idx = titles.firstIndex(of: title)
-            if idx == nil, let word = title.split(separator: " ").first {
+            // Compared loosely: some apps put invisible direction marks in titles (WhatsApp), and "..." vs "…".
+            let titles = children.map { menuMatchKey((attr($0, kAXTitleAttribute) as String?) ?? "") }
+            let want = menuMatchKey(title)
+            var idx = titles.firstIndex(of: want)
+            if idx == nil, let word = want.split(separator: " ").first {
                 idx = titles.firstIndex { $0.hasPrefix(String(word)) }
             }
             guard let j = idx else { return nil }
@@ -405,4 +407,12 @@ private func attr<T>(_ el: AXUIElement, _ name: String) -> T? {
     if T.self == Int.self { return (v as? NSNumber)?.intValue as? T }
     if T.self == Bool.self { return (v as? NSNumber)?.boolValue as? T }
     return v as? T
+}
+
+// Menu titles compared loosely: invisible direction marks removed, "..." read as "…".
+func menuMatchKey(_ s: String) -> String {
+    s.unicodeScalars.filter { !["\u{200E}", "\u{200F}", "\u{202A}", "\u{202C}"].contains($0) }
+        .map(String.init).joined()
+        .replacingOccurrences(of: "...", with: "…")
+        .trimmingCharacters(in: .whitespacesAndNewlines)
 }
