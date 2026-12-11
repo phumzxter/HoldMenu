@@ -471,6 +471,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var statusItem: NSStatusItem?
     var toggleItem: NSMenuItem?
     var perAppItem: NSMenuItem?
+    var licenseItem: NSMenuItem?
+    var enterKeyItem: NSMenuItem?
     var pauseMenuItem: NSMenuItem?
     var resumeItem: NSMenuItem?
     var pauseTimer: Timer?
@@ -485,6 +487,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             exit(0)
         }
         NSApp.applicationIconImage = SliceLogo.appIcon(size: 512)
+        License.shared.start()
+        if LicenseCLI.run(cliArgs) { return }
+        License.shared.onChange = { [weak self] in self?.refreshLicenseItems?() }
+        if cliArgs.contains("--license") { LicenseWindowController.shared.show() }
         if let i = cliArgs.firstIndex(of: "--settings-snap"), i + 1 < cliArgs.count {
             SettingsSnapshot.run(into: cliArgs[i + 1])
             return
@@ -533,6 +539,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             button.toolTip = "HoldMenu"
         }
         let menu = NSMenu()
+        // Trial and licence: shown until a key is activated.
+        let lic = NSMenuItem(title: "", action: #selector(openBuy), keyEquivalent: "")
+        lic.target = self
+        menu.addItem(lic)
+        licenseItem = lic
+        let enter = NSMenuItem(title: "Enter licence key…", action: #selector(openLicense), keyEquivalent: "")
+        enter.target = self
+        menu.addItem(enter)
+        enterKeyItem = enter
+        let licSep = NSMenuItem.separator()
+        menu.addItem(licSep)
+        refreshLicenseItems = { [weak self, weak licSep] in
+            let title = License.shared.menuTitle
+            self?.licenseItem?.title = title ?? ""
+            self?.licenseItem?.isHidden = title == nil
+            self?.enterKeyItem?.isHidden = title == nil
+            licSep?.isHidden = title == nil
+        }
+        refreshLicenseItems?()
         let update = NSMenuItem(title: "Update available", action: #selector(openUpdate), keyEquivalent: "")
         update.target = self
         update.isHidden = true
@@ -647,6 +672,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // The menu bar menu is opening: name the app that was in front.
     func menuWillOpen(_ menu: NSMenu) {
         guard menu === statusItem?.menu, let item = perAppItem else { return }
+        refreshLicenseItems?()
         let paused = Prefs.isPaused
         pauseMenuItem?.isHidden = paused || !GlobalHold.shared.isRunning
         resumeItem?.isHidden = !paused
@@ -715,6 +741,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             item.isHidden = true
         }
     }
+
+    var refreshLicenseItems: (() -> Void)?
+    @objc func openBuy() {
+        if License.shared.state == .expired { LicenseWindowController.shared.show(reason: .trialEnded) }
+        else { NSWorkspace.shared.open(License.buyURL) }
+    }
+    @objc func openLicense() { LicenseWindowController.shared.show() }
 
     @objc func openUpdate() {
         if let r = Updates.shared.available { NSWorkspace.shared.open(r.url) }

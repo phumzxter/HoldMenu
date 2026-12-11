@@ -1,0 +1,15 @@
+name = "holdmenu-license"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+# Create the store once with:  npx wrangler kv namespace create LICENSES
+# then paste the id it prints here.
+[[kv_namespaces]]
+binding = "LICENSES"
+id = "PASTE_KV_NAMESPACE_ID"
+
+[vars]
+PADDLE_ENV = "sandbox"        # switch to "live" when you start selling for real
+MAX_MACS = "2"
+FROM_EMAIL = ""               # e.g. "HoldMenu <licence@yourdomain.com>" (needs RESEND_API_KEY)
+PRICE_IDS = ""                # your Paddle price id(s), comma separated; empty accepts any

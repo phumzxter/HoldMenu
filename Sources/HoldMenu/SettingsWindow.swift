@@ -281,9 +281,75 @@ private struct GeneralTab: View {
     @State private var updateStatus: String?
     private let tick = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
     private var app: AppDelegate? { NSApp.delegate as? AppDelegate }
+    @State private var licence = License.shared.state
+    @State private var deactivating = false
+    @State private var licenceNote: String?
+
+    private var licenceButtons: some View {
+        LabeledContent {
+            HStack(spacing: 8) {
+                Button("Enter key…") { LicenseWindowController.shared.show() }
+                Button("Buy for \(License.price)") { NSWorkspace.shared.open(License.buyURL) }
+                    .buttonStyle(.borderedProminent)
+                    .tint(Color(nsColor: Prefs.accent))
+            }
+        } label: {
+            Text("Pay once, use on \(License.maxMacs) Macs").foregroundStyle(.secondary)
+        }
+    }
 
     var body: some View {
         Form {
+            Section("Licence") {
+                switch licence {
+                case .licensed(let key, let email):
+                    HStack(spacing: 10) {
+                        Image(systemName: "checkmark.seal.fill")
+                            .font(.system(size: 20))
+                            .foregroundStyle(Color(nsColor: Prefs.accent))
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("Activated").font(.system(size: 13, weight: .semibold))
+                            Text(email.isEmpty ? key : "\(email)  ·  \(key)")
+                                .font(.system(size: 11.5)).foregroundStyle(.secondary).textSelection(.enabled)
+                        }
+                    }
+                    LabeledContent("Moving to a new Mac?") {
+                        Button(deactivating ? "Deactivating…" : "Deactivate this Mac") {
+                            deactivating = true
+                            License.shared.deactivate { r in
+                                deactivating = false
+                                if case .failure(let f) = r { licenceNote = f.message } else { licenceNote = nil }
+                                licence = License.shared.state
+                            }
+                        }.disabled(deactivating)
+                    }
+                    Text(licenceNote ?? "Your key works on up to \(License.maxMacs) Macs. Deactivating frees this Mac's place.")
+                        .font(.caption).foregroundStyle(.secondary)
+                case .trial(let left):
+                    VStack(alignment: .leading, spacing: 7) {
+                        HStack {
+                            Text("Free trial").font(.system(size: 13, weight: .semibold))
+                            Spacer()
+                            Text("\(License.describe(left)) left").foregroundStyle(.secondary)
+                        }
+                        ProgressView(value: 1 - left / License.trialLength)
+                            .tint(Color(nsColor: Prefs.accent))
+                    }
+                    licenceButtons
+                case .expired:
+                    HStack(spacing: 10) {
+                        Image(systemName: "hourglass")
+                            .font(.system(size: 17))
+                            .foregroundStyle(Color(nsColor: Prefs.accent))
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("Your free trial has ended").font(.system(size: 13, weight: .semibold))
+                            Text("Holds don't open the menu until HoldMenu is activated.")
+                                .font(.system(size: 11.5)).foregroundStyle(.secondary)
+                        }
+                    }
+                    licenceButtons
+                }
+            }
             Section {
                 Toggle("Hold menu on", isOn: Binding(get: { on }, set: { _ in
                     app?.menuToggle()
@@ -337,7 +403,7 @@ private struct GeneralTab: View {
             }
         }
         .formStyle(.grouped)
-        .onReceive(tick) { _ in on = GlobalHold.shared.isRunning }
+        .onReceive(tick) { _ in on = GlobalHold.shared.isRunning; licence = License.shared.state }
         .confirmationDialog("Reset all settings to their defaults?", isPresented: $confirmReset) {
             Button("Reset", role: .destructive) { Prefs.resetAll() }
         } message: {

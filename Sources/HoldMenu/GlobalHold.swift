@@ -388,6 +388,7 @@ final class GlobalHold {
             guard panel == nil, !armed else { return nil }
             if Screenshotter.shared.isActive { return pass }   // dragging out a screenshot area
             if Prefs.isPaused { return pass }
+            if !License.shared.allowsUse { License.shared.blockedHold(); return pass }   // trial over: clicks are untouched
             // Clicks on this app's own windows are left alone; the test window has its own hold handling.
             if isOverOwnWindow(event.location) { return pass }
             let app = appUnder(event.location)
