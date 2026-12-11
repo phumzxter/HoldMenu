@@ -45,34 +45,37 @@ h1{font-size:clamp(28px,4vw,44px);line-height:1.05;margin:0 0 6px;font-weight:80
 .lk:active,.lk.hit{background:var(--sea)}
 .empty{display:grid;place-items:center;height:100%;text-align:center;color:var(--muted);padding:20px}
 /* the round menu: the same design as the Mac app (glass disc, gliding pink pick, petal bloom) */
-#pad{--petal:#ff4f8b;--glass:light-dark(rgba(250,250,252,.62),rgba(36,36,40,.58));--gink:light-dark(#1d1d1f,#f5f5f7);--gedge:light-dark(rgba(255,255,255,.7),rgba(255,255,255,.16))}
+#pad{--petal:#ff4f8b;--slice:light-dark(rgba(29,29,31,.08),rgba(245,245,247,.08));--glass:light-dark(rgba(250,250,252,.62),rgba(36,36,40,.58));--gink:light-dark(#1d1d1f,#f5f5f7);--gedge:light-dark(rgba(255,255,255,.7),rgba(255,255,255,.16))}
 #ring{position:absolute;width:46px;height:46px;margin:-23px 0 0 -23px;opacity:0;pointer-events:none;z-index:4;transition:opacity .12s}
 #ring.on{opacity:1}
 #ring circle{fill:none;stroke-width:3.5}
 #ring .tr{stroke:rgba(128,128,128,.32)}
 #ring .arc{stroke:var(--petal);stroke-linecap:round;stroke-dasharray:119.4;stroke-dashoffset:119.4;transform:rotate(-90deg);transform-origin:23px 23px}
-#menu{position:absolute;width:272px;height:272px;margin:-136px 0 0 -136px;display:none;pointer-events:none;z-index:5}
+#menu{position:absolute;width:284px;height:284px;margin:-142px 0 0 -142px;display:none;pointer-events:none;z-index:5}
 #menu.open{display:block;animation:bloom .34s cubic-bezier(.3,1.5,.5,1)}
 #menu.out{animation:fadeout .16s ease-in forwards}
-#menu .disc{position:absolute;left:58px;top:58px;width:156px;height:156px;border-radius:50%;background:var(--glass);-webkit-backdrop-filter:blur(22px) saturate(1.9);backdrop-filter:blur(22px) saturate(1.9);border:1px solid var(--gedge);box-shadow:0 14px 40px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.35)}
-#menu .dot{position:absolute;width:32px;height:32px;margin:-16px 0 0 -16px;border-radius:50%;background:var(--petal);box-shadow:0 4px 14px color-mix(in srgb,var(--petal) 55%,transparent);opacity:0;transform:scale(.6);transition:left .17s cubic-bezier(.3,1.35,.5,1),top .17s cubic-bezier(.3,1.35,.5,1),opacity .12s,transform .17s cubic-bezier(.3,1.35,.5,1)}
-#menu .dot.on{opacity:1;transform:scale(1)}
-#menu .dot.pop,#menu .ob.pop{animation:pickpop .2s cubic-bezier(.3,1.6,.5,1)}
+#menu .odisc{position:absolute;border-radius:50%;background:var(--glass);-webkit-backdrop-filter:blur(22px) saturate(1.9);backdrop-filter:blur(22px) saturate(1.9);border:1px solid var(--gedge);box-shadow:0 14px 40px rgba(0,0,0,.22)}
+#menu svg.sl{position:absolute;left:0;top:0;width:284px;height:284px;overflow:visible}
+#menu .sl path{fill:var(--slice);stroke:var(--slice);stroke-width:4;stroke-linejoin:round;transition:fill .12s,stroke .12s,translate .17s cubic-bezier(.3,1.35,.5,1)}
+#menu .sl path.on{fill:var(--petal);stroke:var(--petal);filter:drop-shadow(0 3px 8px color-mix(in srgb,var(--petal) 45%,transparent))}
+#menu .sl path.pop{animation:pickpop .2s cubic-bezier(.3,1.6,.5,1);transform-box:fill-box;transform-origin:center}
+#menu .disc{position:absolute;left:64px;top:64px;width:156px;height:156px;border-radius:50%;background:var(--glass);-webkit-backdrop-filter:blur(22px) saturate(1.9);backdrop-filter:blur(22px) saturate(1.9);border:1px solid var(--gedge);box-shadow:0 14px 40px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.35)}
 #menu .i{position:absolute;width:34px;height:34px;margin:-17px 0 0 -17px;display:grid;place-items:center;color:var(--gink);transition:opacity .12s,color .12s}
-#menu svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+#menu .i svg,#menu .ob svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
 #menu .i.on{color:#fff}
 #menu.picking .i:not(.on){opacity:.55}
 #menu.open .i{animation:petal .3s cubic-bezier(.3,1.4,.5,1) backwards}
-#menu .ob{position:absolute;width:28px;height:28px;margin:-14px 0 0 -14px;border-radius:50%;display:grid;place-items:center;color:var(--gink);background:var(--glass);-webkit-backdrop-filter:blur(18px) saturate(1.8);backdrop-filter:blur(18px) saturate(1.8);border:1px solid var(--gedge);box-shadow:0 6px 16px rgba(0,0,0,.2)}
+#menu .ob{position:absolute;width:28px;height:28px;margin:-14px 0 0 -14px;display:grid;place-items:center;color:var(--gink);transition:opacity .12s}
 #menu .ob svg{width:15px;height:15px}
-#menu .ob.on{background:var(--petal);color:#fff;border-color:transparent}
+#menu .ob.on{color:#fff}
+#menu.picking .ob:not(.on){opacity:.6}
 #menu .ob small,#menu .i small{position:absolute;bottom:-1px;font:700 7px Overpass,sans-serif;letter-spacing:-.2px}
-#menu .c{position:absolute;left:96px;top:116px;width:80px;height:40px;display:grid;place-items:center;text-align:center;color:var(--gink);font:600 11px/1.15 system-ui,-apple-system,sans-serif}
+#menu .c{position:absolute;left:102px;top:122px;width:80px;height:40px;display:grid;place-items:center;text-align:center;color:var(--gink);font:600 11px/1.15 system-ui,-apple-system,sans-serif}
 #menu .c.rest{opacity:.6}
 @keyframes bloom{from{transform:scale(.82);opacity:0}to{transform:scale(1);opacity:1}}
 @keyframes fadeout{to{transform:scale(.9);opacity:0}}
 @keyframes petal{from{opacity:0;translate:var(--fx) var(--fy)}}
-@keyframes pickpop{50%{transform:scale(1.28)}}
+@keyframes pickpop{50%{transform:scale(1.07)}}
 #flickb{position:absolute;z-index:6;pointer-events:none;background:var(--petal);color:#fff;font-weight:700;font-size:13px;padding:5px 12px;border-radius:999px;transform:translate(-50%,-150%);opacity:0;transition:opacity .25s}
 #flickb.show{opacity:1;transition:none}
 #toast{position:absolute;left:50%;bottom:16px;transform:translate(-50%,20px);background:rgba(20,22,26,.92);color:#fff;padding:8px 16px;border-radius:999px;font-weight:600;font-size:14px;opacity:0;transition:.2s;z-index:6;pointer-events:none;white-space:nowrap}
@@ -118,7 +121,7 @@ button:focus-visible{outline:3px solid var(--route);outline-offset:2px}
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-top:24px}
 .row h2{margin:0;font-size:20px}
 .note{color:var(--muted);font-size:14px;margin-top:10px}
-@media(prefers-reduced-motion:reduce){#menu.open,#menu.out,#menu.open .i,#menu .dot.pop,#menu .ob.pop,.tab.new{animation:none}#menu .dot,#toast,.page,#ring{transition:none}}
+@media(prefers-reduced-motion:reduce){#menu.open,#menu.out,#menu.open .i,#menu .sl path.pop,.tab.new{animation:none}#toast,.page,#ring{transition:none}}
 </style>
 </head>
 <body>
@@ -135,7 +138,7 @@ button:focus-visible{outline:3px solid var(--route);outline-offset:2px}
       </div>
       <div class="view"><div class="page" id="page"></div></div>
       <svg id="ring" viewBox="0 0 46 46" aria-hidden="true"><circle class="tr" cx="23" cy="23" r="19"/><circle class="arc" id="arc" cx="23" cy="23" r="19"/></svg>
-      <div id="menu"><div class="disc"></div><div class="dot" id="dot"></div><div class="c rest" id="mc">Browser</div></div>
+      <div id="menu"><div class="odisc" id="odisc"></div><svg class="sl" id="osl" viewBox="0 0 284 284"></svg><div class="disc"></div><svg class="sl" id="isl" viewBox="0 0 284 284"></svg><div class="c rest" id="mc">Browser</div></div>
       <div id="flickb"></div>
       <div id="toast"></div>
       <div id="shot"><div class="dim"></div><div id="sel"><span class="sz" id="sz"></span></div>
@@ -294,21 +297,36 @@ const MENU = [['newtab','newtab','New tab'],['fwd','forward','Forward'],['next',
               ['close','close','Close tab'],['shot','shot','Screenshot'],['prev','prev','Previous tab'],['back','back','Back']];
 const OUTER = [['link','addr','Address bar'],['reload','reload','Reload'],['zin','zoomin','Zoom in'],['priv','priv','Private tab'],
                ['find','find','Find on page'],['shot','shot916','Screenshot 9:16','9:16'],['zout','zoomout','Zoom out'],['shot','shot11','Screenshot 1:1','1:1']];
-// The Mac app's sizes: 156 pt disc, icons 54 pt out, outer bubbles at 112 pt, reached from 90 pt.
-const HOLD = 500, DEAD = 28, MOVE = 30, MC = 136, RIN = 54, ROUT = 112, REACH = 90, REVEAL0 = 60, FLICK = 34, DRAW_DELAY = 180;
-const OSTART = 78 + 14 + 2;
+// The Mac app's sizes: a 156 pt disc with a hub of 38 and slices out to 74; the outer ring of
+// slices runs from 86 to 138 (icons at 112), reached from 90 pt.
+const HOLD = 500, DEAD = 28, MOVE = 30, MC = 142, RIN = 54, ROUT = 112, REACH = 90, REVEAL0 = 60, FLICK = 34, DRAW_DELAY = 180;
+const HUB = 38, IEDGE = 74, OSTART = 86, OEDGE = 138, ODISC = 142, PUSH = 4;
 const angle = (i, n) => Math.PI/2 - i*2*Math.PI/n;
 const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+// One slice of a ring, with an even gap to its neighbours (screen y points down).
+function slicePath(i, n, r0, r1, gap){
+  const a = angle(i, n), h = Math.PI/n, h0 = h - gap/(2*r0), h1 = h - gap/(2*r1);
+  const P = (r, t) => `${(MC + r*Math.cos(t)).toFixed(2)} ${(MC - r*Math.sin(t)).toFixed(2)}`;
+  return `M${P(r1, a+h1)}A${r1} ${r1} 0 0 1 ${P(r1, a-h1)}L${P(r0, a-h0)}A${r0} ${r0} 0 0 0 ${P(r0, a+h0)}Z`;
+}
+$('isl').innerHTML = MENU.map((_, i) => `<path d="${slicePath(i, 8, HUB, IEDGE, 8)}"/>`).join('');
+$('osl').innerHTML = OUTER.map((_, i) => `<path d="${slicePath(i, 8, OSTART, OEDGE, 8)}"/>`).join('');
+const islices = [...$('isl').children], oslices = [...$('osl').children];
 menu.insertAdjacentHTML('beforeend',
   MENU.map(([k], i) => { const a = angle(i, 8), fx = -RIN*Math.cos(a)*.25, fy = RIN*Math.sin(a)*.25;
     return `<div class="i" style="left:${MC + RIN*Math.cos(a)}px;top:${MC - RIN*Math.sin(a)}px;--fx:${fx}px;--fy:${fy}px;animation-delay:${i*14}ms">${svg(k)}</div>`; }).join('') +
   OUTER.map(([k,,, t]) => `<div class="ob">${svg(k)}${t ? `<small>${t}</small>` : ''}</div>`).join(''));
-const btns = [...menu.querySelectorAll('.i')], obs = [...menu.querySelectorAll('.ob')], dot = $('dot');
+const btns = [...menu.querySelectorAll('.i')], obs = [...menu.querySelectorAll('.ob')];
+obs.forEach((b, i) => { const a = angle(i, 8); b.style.left = (MC + ROUT*Math.cos(a)) + 'px'; b.style.top = (MC - ROUT*Math.sin(a)) + 'px'; });
+// The outer layer grows out from under the disc as you reach, uncovering its slices.
 function layoutOuter(reveal){
-  const r = Math.max(0, Math.min(1, reveal));
-  obs.forEach((b, i) => { const a = angle(i, 8), d = OSTART + r*(ROUT - OSTART);
-    b.style.left = (MC + d*Math.cos(a)) + 'px'; b.style.top = (MC - d*Math.sin(a)) + 'px';
-    b.style.display = r < .02 ? 'none' : 'grid'; b.style.opacity = r * (sel && sel.ring === 'o' && sel.i !== i ? .7 : 1); });
+  const r = Math.max(0, Math.min(1, reveal)), rad = 78 + (ODISC - 78)*(1 - (1 - r)**2);
+  const od = $('odisc'), osl = $('osl');
+  od.style.display = osl.style.display = r < .02 ? 'none' : 'block';
+  od.style.width = od.style.height = 2*rad + 'px'; od.style.left = od.style.top = (MC - rad) + 'px';
+  od.style.opacity = Math.min(1, r*1.6);
+  osl.style.clipPath = `circle(${rad}px at ${MC}px ${MC}px)`;
+  obs.forEach(b => { b.style.display = r < .02 ? 'none' : 'grid'; b.style.visibility = rad > ROUT + 6 ? 'visible' : 'hidden'; });
 }
 
 // ---------- diagnostics ----------
@@ -446,8 +464,11 @@ function setSel(p){
   btns.forEach((b, j) => b.classList.toggle('on', !!p && p.ring === 'i' && j === p.i));
   obs.forEach((b, j) => b.classList.toggle('on', !!p && p.ring === 'o' && j === p.i));
   menu.classList.toggle('picking', !!p);
-  if (p && p.ring === 'i') { const a = angle(p.i, 8); dot.style.left = (MC + RIN*Math.cos(a)) + 'px'; dot.style.top = (MC - RIN*Math.sin(a)) + 'px'; }
-  dot.classList.toggle('on', !!p && p.ring === 'i');
+  const push = (els, ring) => els.forEach((el, j) => { const on = !!p && p.ring === ring && j === p.i, a = angle(j, 8);
+    el.classList.toggle('on', on); el.style.translate = on ? `${PUSH*Math.cos(a)}px ${-PUSH*Math.sin(a)}px` : '0 0'; });
+  push(islices, 'i'); push(oslices, 'o');
+  btns.forEach((b, j) => { const on = !!p && p.ring === 'i' && j === p.i, a = angle(j, 8);
+    b.style.translate = on ? `${PUSH*Math.cos(a)}px ${-PUSH*Math.sin(a)}px` : '0 0'; });
   mc.textContent = p ? item(p)[2] : 'Browser'; mc.classList.toggle('rest', !p);
   if (p) navigator.vibrate?.(8);
 }
@@ -476,7 +497,7 @@ function closeMenu(picked){
   clearTimeout(timer); timer = null; clearTimeout(drawT); drawT = null; stopRing();
   const wasOpen = open; open = armed = flicking = false;
   if (wasOpen && picked && !reduce.matches) {
-    const el = sel.ring === 'i' ? dot : obs[sel.i];
+    const el = (sel.ring === 'i' ? islices : oslices)[sel.i];
     el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop');
     setTimeout(() => { menu.className = 'out'; setTimeout(() => { menu.className = ''; setSel(null); }, 160); }, 90);
   } else { menu.className = ''; setSel(null); }
