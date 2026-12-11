@@ -28,13 +28,13 @@ mkdir -p ~/Desktop/Projects && cd ~/Desktop/Projects && git clone https://github
 
 The installer builds the app, puts **HoldMenu** in Applications, sets it to start when you log in, and opens it. It may ask for your Mac password to copy the app into Applications.
 
-**3. Allow Accessibility (first time only).** macOS asks to give HoldMenu Accessibility access. Click **Open System Settings** and turn on **HoldMenu**. A couple of seconds later the hold menu switches on by itself; look for the petal icon (six petals round a dot) in the menu bar.
+**3. Allow Accessibility (first time only).** macOS asks to give HoldMenu Accessibility access. Click **Open System Settings** and turn on **HoldMenu**. A couple of seconds later the hold menu switches on by itself; look for the HoldMenu icon (a ring of six slices, one pulled out) in the menu bar.
 
 Then try it: in Safari, press and hold still for half a second, slide towards a button, and lift.
 
 ### Using it
 
-- The petal menu bar icon has **Hold menu on** (to turn it on or off), **Use in <app>** (switch it off just for the app you were using, for apps where holding still already means something), **Pause** for an hour or until tomorrow (the icon dims; **Resume** ends it early), **Settings…** (⌘,), **Welcome & how to use…**, **Take screenshot…**, a **Troubleshooting** submenu (Edit menus, Rebuild automatic menus, Open test window, Show log, and the two permission settings), and **Quit**.
+- The menu bar icon has **Hold menu on** (to turn it on or off), **Use in <app>** (switch it off just for the app you were using, for apps where holding still already means something), **Pause** for an hour or until tomorrow (the icon dims; **Resume** ends it early), **Settings…** (⌘,), **Welcome & how to use…**, **Take screenshot…**, a **Troubleshooting** submenu (Edit menus, Rebuild automatic menus, Open test window, Show log, and the two permission settings), and **Quit**.
 - **Updates:** once a day HoldMenu asks GitHub for the latest version number (nothing about you is sent; switch it off in Settings → General). When there's a newer one, **Update available** appears at the top of the menu bar menu. After you update, a short **What's new** card shows what changed.
 - **Greyed out right now?** Actions that the app has greyed out at the moment (Undo with nothing to undo, Copy with nothing selected) show faint in the menu; pointing at one turns the pick grey and says "not available", and letting go there does nothing.
 - **Changed your mind?** Lift close to where you pressed, slide far past the menu (it fades to show it will cancel), or press **Esc**: nothing runs. So a press that pauses and then turns into a drag never fires an action.
@@ -51,7 +51,7 @@ Then try it: in Safari, press and hold still for half a second, slide towards a 
 
 ## What it does
 
-- **Hold menu in any app (Global mode).** Press and hold still for 0.5 s until you feel a tick, and a round menu appears. Slide towards a button (you don't have to land on it exactly), then lift to run it. Lifting near where you started cancels.
+- **Hold menu in any app (Global mode).** Press and hold still for 0.5 s until you feel a tick, and a round menu appears. The menu is a ring of slices round a middle hub. Slide towards a slice (you don't have to land on it exactly): it turns pink and slides out, and the middle shows its name. Lift to run it. Slide further and a second, bigger ring of slices grows out from under the first with more actions. Lifting near where you started cancels.
   - **Flick:** once you know where an action is, don't wait for the menu. Hold until the tick, then flick straight towards the action and lift. It runs without the menu drawing, and a small blue label shows what ran. A flick is a hold followed by a quick slide, so ordinary drags (which start moving before the tick) are not affected.
   - **Outer ring:** slide further out, past the inner buttons, and a second ring of up to 8 actions fades in, such as Reload, Zoom and shaped screenshots in a browser, or Mark in, Mark out and J/K/L playback in DaVinci Resolve. Long flicks reach it too. Faint dots outside the menu show it's there.
   - Each app gets its own menu, picked by the window under your finger. You can edit every menu (see below).

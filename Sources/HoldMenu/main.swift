@@ -479,6 +479,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var permissionTimer: Timer?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // Used by package.sh to make the app icon from the same drawing as everything else.
+        if let i = cliArgs.firstIndex(of: "--make-iconset"), i + 1 < cliArgs.count {
+            SliceLogo.writeIconset(to: cliArgs[i + 1])
+            exit(0)
+        }
+        NSApp.applicationIconImage = SliceLogo.appIcon(size: 512)
         if let i = cliArgs.firstIndex(of: "--settings-snap"), i + 1 < cliArgs.count {
             SettingsSnapshot.run(into: cliArgs[i + 1])
             return

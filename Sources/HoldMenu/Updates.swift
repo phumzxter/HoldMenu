@@ -151,7 +151,7 @@ struct WhatsNewView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            PetalMark(accent: accent).frame(width: 40, height: 40).padding(.top, 30)
+            LogoMark(accent: accent).frame(width: 40, height: 40).padding(.top, 30)
             Text("What's new in HoldMenu \(version)")
                 .font(.system(size: 22, weight: .bold, design: .rounded))
                 .padding(.top, 14)

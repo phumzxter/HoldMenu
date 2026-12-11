@@ -14,6 +14,11 @@ APP="dist/$APP_NAME.app"
 rm -rf dist
 mkdir -p "$APP/Contents/MacOS"
 cp "$BIN" "$APP/Contents/MacOS/$APP_NAME"
+# The app icon, drawn by the app itself so it always matches the logo in the app.
+mkdir -p "$APP/Contents/Resources"
+ICONSET="$(mktemp -d)/AppIcon.iconset"
+"$BIN" --make-iconset "$ICONSET"
+iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
 VERSION="${VERSION:-$(git describe --tags --always 2>/dev/null || echo 1.0)}"
 cat > "$APP/Contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
@@ -25,6 +30,7 @@ cat > "$APP/Contents/Info.plist" <<EOF
     <key>CFBundleIdentifier</key><string>$BUNDLE_ID</string>
     <key>CFBundleExecutable</key><string>$APP_NAME</string>
     <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleIconFile</key><string>AppIcon</string>
     <key>CFBundleShortVersionString</key><string>${VERSION#v}</string>
     <key>CFBundleVersion</key><string>${VERSION#v}</string>
     <key>LSMinimumSystemVersion</key><string>13.0</string>

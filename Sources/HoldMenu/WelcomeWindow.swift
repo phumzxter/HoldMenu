@@ -342,7 +342,7 @@ private struct HeroPage: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            PetalMark(accent: accent).frame(width: 46, height: 46)
+            LogoMark(accent: accent).frame(width: 46, height: 46)
             PageHeader(title: "Welcome to HoldMenu",
                        subtitle: "Press and hold anywhere, and a little menu of that app's best actions opens right under your finger.")
                 .padding(.top, 12)
@@ -618,7 +618,7 @@ private struct DonePage: View {
         VStack(spacing: 0) {
             ZStack {
                 Circle().fill(accent.opacity(0.13)).frame(width: 84, height: 84)
-                PetalMark(accent: accent).frame(width: 52, height: 52)
+                LogoMark(accent: accent).frame(width: 52, height: 52)
             }
             .scaleEffect(bloomed ? 1 : 0.7)
             .opacity(bloomed ? 1 : 0)
@@ -634,7 +634,7 @@ private struct DonePage: View {
 
             VStack(spacing: 12) {
                 TipRow(symbol: "petal", accent: accent, title: "It lives in your menu bar",
-                       text: "Click the petal icon to pause it or open Settings (⌘,).")
+                       text: "Click the HoldMenu icon to pause it or open Settings (⌘,).")
                 TipRow(symbol: "wind", accent: accent, title: "Flick when you know the way",
                        text: "Hold, then flick towards an action. It runs before the menu even draws.")
                 if !model.axOK {
@@ -748,26 +748,6 @@ private struct MenuBarMock: View {
 }
 
 // The brand mark: eight petals in a ring, one picked.
-struct PetalMark: View {
-    var accent: Color
-    var body: some View {
-        GeometryReader { g in
-            let s = min(g.size.width, g.size.height)
-            ZStack {
-                ForEach(0..<8) { i in
-                    Ellipse()
-                        .fill(i == 1 ? accent : Color.primary.opacity(0.85))
-                        .frame(width: s * 0.19, height: s * 0.32)
-                        .offset(y: -s * 0.26)
-                        .rotationEffect(.degrees(Double(i) * 45))
-                }
-                Circle().fill(accent).frame(width: s * 0.15, height: s * 0.15)
-            }
-            .frame(width: s, height: s)
-        }
-    }
-}
-
 // MARK: - The real menu, on a stage (AppKit)
 
 private func makeStageBackdrop(size: NSSize) -> NSView { makeMenuBackdrop(size: size) }

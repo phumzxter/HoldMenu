@@ -1,24 +1,33 @@
 import AppKit
 
-// The round menu in Apple's Liquid Glass (macOS 26 and later).
+// The round menu in Apple's Liquid Glass (macOS 26 and later), cut into slices like the logo.
 //
-// One small glass disc with plain icons on it. A pink dot glides to the icon you point at, the
-// app's own icon sits in the middle and turns into the action's name as you point. Outer-ring
-// actions are small glass bubbles that pull out of the disc's edge as you reach for them; a glass
-// container merges glass that's close together, so they bead off the disc like drops.
+// Two layers. The inner disc is a hub (the app's icon, or the picked action's name) with a ring of
+// slices around it; the slice you point at turns the accent colour and slides out a little. Slide
+// further and a second, bigger glass ring grows out from under the disc with the outer actions,
+// sliced the same way.
 // Older macOS versions use RoundMenuDrawView (frosted, drawn by hand) instead.
 @available(macOS 26.0, *)
 final class GlassMenuView: RoundMenuDrawView {
     private let root = NSView()
     private var discContent = NSView()
     private var iconViews: [NSView] = []
-    private let dot = CALayer()
+    private var innerSlices: [CAShapeLayer] = []
     private let appIconView = NSImageView()
     private let nameLabel = NSTextField(wrappingLabelWithString: "")
-    private var outerBubbles: [NSGlassEffectView] = []
+    private var outerDisc: NSGlassEffectView?
+    private let outerHolder = NSView()
     private var outerIcons: [NSView] = []
-    private var outerDots: [CALayer] = []
+    private var outerSlices: [CAShapeLayer] = []
     private var built = false
+
+    // Slice rings, as distances from the middle.
+    static var hubRadius: CGFloat { 38 * Prefs.scale }
+    static var innerEdge: CGFloat { diameter / 2 - 4 * Prefs.scale }
+    static var outerStart: CGFloat { diameter / 2 + 8 * Prefs.scale }
+    static var outerEdge: CGFloat { outerRadius + 26 * Prefs.scale }
+    static var outerDiscRadius: CGFloat { outerEdge + 4 * Prefs.scale }
+    private static let push: CGFloat = 4   // how far the picked slice slides out
 
     override func draw(_ dirtyRect: NSRect) {}   // everything is real views and layers
 
@@ -27,6 +36,34 @@ final class GlassMenuView: RoundMenuDrawView {
     override var outerReveal: CGFloat { didSet { layoutOuter() } }
     override func unavailableChanged() { if built { refresh(animated: true) } }
 
+    // One slice of a ring: a wedge between two radii, with an even gap to its neighbours.
+    static func slicePath(center c: CGPoint, index i: Int, count n: Int, from r0: CGFloat, to r1: CGFloat,
+                          gap: CGFloat) -> CGPath {
+        let a = angle(i, count: n)
+        let half = CGFloat.pi / CGFloat(n)
+        let h0 = n == 1 ? .pi * 0.999 : max(0.01, half - gap / (2 * r0))
+        let h1 = n == 1 ? .pi * 0.999 : max(0.01, half - gap / (2 * r1))
+        let p = CGMutablePath()
+        p.addArc(center: c, radius: r1, startAngle: a + h1, endAngle: a - h1, clockwise: true)
+        p.addArc(center: c, radius: r0, startAngle: a - h0, endAngle: a + h0, clockwise: false)
+        p.closeSubpath()
+        return p
+    }
+
+    private static func sliceLayer(_ path: CGPath, frame: CGRect) -> CAShapeLayer {
+        let l = CAShapeLayer()
+        l.frame = frame
+        l.path = path
+        // A stroke in the fill colour rounds the corners; the gap allows for it.
+        l.lineWidth = 4
+        l.lineJoin = .round
+        l.fillColor = idleFill
+        l.strokeColor = idleFill
+        return l
+    }
+
+    private static var idleFill: CGColor { ink.withAlphaComponent(0.075).cgColor }
+
     // Call once the actions are set.
     func build() {
         guard !built else { return }
@@ -34,41 +71,45 @@ final class GlassMenuView: RoundMenuDrawView {
         wantsLayer = true
         let d = Self.diameter
         let c = NSPoint(x: bounds.midX, y: bounds.midY)
+        let gap: CGFloat = 8
+
+        // The outer layer: its own glass, under the disc, grown as you reach.
+        if !outer.isEmpty {
+            let g = NSGlassEffectView(frame: .zero)
+            g.style = Prefs.clearGlass ? .clear : .regular
+            let content = NSView()
+            content.wantsLayer = true
+            content.layer?.masksToBounds = true
+            let R = Self.outerDiscRadius
+            outerHolder.frame = NSRect(x: 0, y: 0, width: 2 * R, height: 2 * R)
+            outerHolder.wantsLayer = true
+            let hc = CGPoint(x: R, y: R)
+            for (i, action) in outer.enumerated() {
+                let l = Self.sliceLayer(Self.slicePath(center: hc, index: i, count: outer.count,
+                                                       from: Self.outerStart, to: Self.outerEdge, gap: gap),
+                                        frame: outerHolder.bounds)
+                outerHolder.layer?.addSublayer(l)
+                outerSlices.append(l)
+                let s = Self.outerButtonSize
+                let a = Self.angle(i, count: outer.count)
+                let icon = Self.iconView(for: action, box: s, iconSize: 13 * Prefs.scale)
+                icon.frame.origin = NSPoint(x: hc.x + Self.outerRadius * cos(a) - s / 2,
+                                            y: hc.y + Self.outerRadius * sin(a) - s / 2)
+                outerHolder.addSubview(icon)
+                outerIcons.append(icon)
+            }
+            content.addSubview(outerHolder)
+            g.contentView = content
+            g.isHidden = true
+            addSubview(g)
+            outerDisc = g
+        }
 
         let container = NSGlassEffectContainerView(frame: bounds)
-        container.spacing = 0    // each piece of glass stays its own shape
+        container.spacing = 0
         root.frame = bounds
         container.contentView = root
         addSubview(container)
-
-        // Outer bubbles first, so the disc sits above them.
-        for (i, action) in outer.enumerated() {
-            let s = Self.outerButtonSize
-            let g = NSGlassEffectView(frame: NSRect(x: 0, y: 0, width: s, height: s))
-            g.cornerRadius = s / 2
-            g.style = Prefs.clearGlass ? .clear : .regular
-            let content = NSView(frame: g.bounds)
-            content.wantsLayer = true
-            let pick = CALayer()
-            pick.frame = content.bounds.insetBy(dx: 2, dy: 2)
-            pick.cornerRadius = (s - 4) / 2
-            pick.backgroundColor = Prefs.accent.cgColor
-            pick.opacity = 0
-            pick.shadowColor = Prefs.accent.cgColor
-            pick.shadowOpacity = 0.35
-            pick.shadowRadius = 6
-            pick.shadowOffset = .zero
-            content.layer?.addSublayer(pick)
-            outerDots.append(pick)
-            let icon = Self.iconView(for: action, box: s, iconSize: 12.5 * Prefs.scale)
-            content.addSubview(icon)
-            g.contentView = content
-            g.isHidden = true
-            root.addSubview(g)
-            outerBubbles.append(g)
-            outerIcons.append(icon)
-            _ = i
-        }
 
         let disc = NSGlassEffectView(frame: NSRect(x: c.x - d / 2, y: c.y - d / 2, width: d, height: d))
         disc.cornerRadius = d / 2
@@ -78,24 +119,20 @@ final class GlassMenuView: RoundMenuDrawView {
         disc.contentView = discContent
         root.addSubview(disc)
 
-        // The pink dot that follows your pick.
-        let ds = Self.buttonSize
-        let dotSize = ds - 2
-        dot.bounds = CGRect(x: 0, y: 0, width: dotSize, height: dotSize)
-        dot.cornerRadius = dotSize / 2
-        dot.backgroundColor = Prefs.accent.cgColor
-        dot.shadowColor = Prefs.accent.cgColor
-        dot.shadowOpacity = 0.35
-        dot.shadowRadius = 8
-        dot.shadowOffset = .zero
-        dot.opacity = 0
-        discContent.layer?.addSublayer(dot)
+        let dc = CGPoint(x: d / 2, y: d / 2)
+        for i in actions.indices {
+            let l = Self.sliceLayer(Self.slicePath(center: dc, index: i, count: actions.count,
+                                                   from: Self.hubRadius, to: Self.innerEdge, gap: gap),
+                                    frame: discContent.bounds)
+            discContent.layer?.addSublayer(l)
+            innerSlices.append(l)
+        }
 
-        let dc = NSPoint(x: d / 2, y: d / 2)
+        let ds = Self.buttonSize
         for (i, action) in actions.enumerated() {
             let a = Self.angle(i, count: actions.count)
             let p = NSPoint(x: dc.x + Self.ringRadius * cos(a), y: dc.y + Self.ringRadius * sin(a))
-            let v = Self.iconView(for: action, box: ds, iconSize: 16.5 * Prefs.scale)
+            let v = Self.iconView(for: action, box: ds, iconSize: 16 * Prefs.scale)
             v.frame.origin = NSPoint(x: p.x - ds / 2, y: p.y - ds / 2)
             discContent.addSubview(v)
             iconViews.append(v)
@@ -107,10 +144,10 @@ final class GlassMenuView: RoundMenuDrawView {
         appIconView.imageScaling = .scaleProportionallyUpOrDown
         appIconView.frame = NSRect(x: dc.x - iconSize / 2, y: dc.y - iconSize / 2, width: iconSize, height: iconSize)
         discContent.addSubview(appIconView)
-        let w = 2 * (Self.ringRadius - ds / 2) + 8
+        let w = 2 * Self.hubRadius + 6
         nameLabel.frame = NSRect(x: dc.x - w / 2, y: dc.y - 15, width: w, height: 30)
         nameLabel.alignment = .center
-        nameLabel.font = .systemFont(ofSize: 12 * Prefs.scale, weight: .semibold)
+        nameLabel.font = .systemFont(ofSize: 11 * Prefs.scale, weight: .semibold)
         nameLabel.textColor = Self.ink
         nameLabel.maximumNumberOfLines = 2
         nameLabel.lineBreakMode = .byTruncatingTail
@@ -122,16 +159,16 @@ final class GlassMenuView: RoundMenuDrawView {
         refresh(animated: false)
     }
 
-    // The picked action pops (grows and glows) just before the menu fades.
+    // The picked slice pops just before the menu fades.
     func confirmPick() {
         let target: CALayer?
-        if highlighted != nil { target = dot }
-        else if let i = outerHighlighted, i < outerDots.count { target = outerDots[i] }
+        if let i = highlighted, i < innerSlices.count { target = innerSlices[i] }
+        else if let i = outerHighlighted, i < outerSlices.count { target = outerSlices[i] }
         else { target = nil }
         guard let l = target else { return }
         let pop = CASpringAnimation(keyPath: "transform.scale")
         pop.fromValue = 1
-        pop.toValue = 1.28
+        pop.toValue = 1.07
         pop.mass = 0.4
         pop.stiffness = 400
         pop.damping = 14
@@ -139,12 +176,6 @@ final class GlassMenuView: RoundMenuDrawView {
         pop.fillMode = .forwards
         pop.isRemovedOnCompletion = false
         l.add(pop, forKey: "pop")
-        let glow = CABasicAnimation(keyPath: "shadowRadius")
-        glow.toValue = 14
-        glow.duration = 0.2
-        glow.fillMode = .forwards
-        glow.isRemovedOnCompletion = false
-        l.add(glow, forKey: "glow")
     }
 
     // Icons open outward from the middle one after another, like petals.
@@ -179,49 +210,39 @@ final class GlassMenuView: RoundMenuDrawView {
 
     private func refresh(animated: Bool) {
         guard built else { return }
-        if let i = highlighted, i < iconViews.count {
-            let f = iconViews[i].frame
-            let target = CGPoint(x: f.midX, y: f.midY)
-            if dot.opacity == 0 {
-                // Appearing: put it in place first, then fade in (no slide from elsewhere).
-                CATransaction.begin()
-                CATransaction.setDisableActions(true)
-                dot.position = target
-                dot.transform = CATransform3DMakeScale(0.6, 0.6, 1)
-                CATransaction.commit()
-            }
-            CATransaction.begin()
-            CATransaction.setAnimationDuration(animated ? 0.14 : 0)
-            CATransaction.setAnimationTimingFunction(CAMediaTimingFunction(name: .easeOut))
-            dot.position = target
-            dot.transform = CATransform3DIdentity
-            dot.opacity = 1
-            // Grey, not pink, when it can't run right now.
-            dot.backgroundColor = (highlighted.map { unavailable.contains($0) } ?? false)
-                ? NSColor.systemGray.withAlphaComponent(0.6).cgColor : Prefs.accent.cgColor
-            CATransaction.commit()
-        } else {
-            CATransaction.begin()
-            CATransaction.setAnimationDuration(animated ? 0.1 : 0)
-            dot.opacity = 0
-            CATransaction.commit()
-        }
-        // While you point at something, the rest step back a little.
         let anyPick = highlighted != nil || outerHighlighted != nil
+        CATransaction.begin()
+        CATransaction.setAnimationDuration(animated ? 0.14 : 0)
+        CATransaction.setAnimationTimingFunction(CAMediaTimingFunction(name: .easeOut))
+        func style(_ l: CAShapeLayer, index i: Int, count n: Int, on: Bool, off: Bool) {
+            let fill = on ? (off ? NSColor.systemGray.withAlphaComponent(0.6).cgColor : Prefs.accent.cgColor) : Self.idleFill
+            l.fillColor = fill
+            l.strokeColor = fill
+            let a = Self.angle(i, count: n)
+            l.setAffineTransform(on ? CGAffineTransform(translationX: Self.push * cos(a), y: Self.push * sin(a)) : .identity)
+            l.shadowColor = Prefs.accent.cgColor
+            l.shadowRadius = 8
+            l.shadowOffset = .zero
+            l.shadowOpacity = on && !off ? 0.35 : 0
+        }
+        for (i, l) in innerSlices.enumerated() {
+            style(l, index: i, count: innerSlices.count, on: i == highlighted, off: unavailable.contains(i))
+        }
+        for (i, l) in outerSlices.enumerated() {
+            style(l, index: i, count: outerSlices.count, on: i == outerHighlighted, off: outerUnavailable.contains(i))
+        }
+        CATransaction.commit()
+        // While you point at something, the rest step back a little.
         for (i, v) in iconViews.enumerated() {
             Self.tint(v, selected: i == highlighted)
             v.alphaValue = (!anyPick || i == highlighted ? 1 : 0.55) * (unavailable.contains(i) ? 0.35 : 1)
+            v.layer?.setAffineTransform(i == highlighted
+                ? CGAffineTransform(translationX: Self.push * cos(Self.angle(i, count: iconViews.count)),
+                                    y: Self.push * sin(Self.angle(i, count: iconViews.count))) : .identity)
         }
-        for (i, g) in outerBubbles.enumerated() {
-            let on = i == outerHighlighted
-            CATransaction.begin()
-            CATransaction.setAnimationDuration(animated ? 0.12 : 0)
-            outerDots[i].opacity = on ? 1 : 0
-            outerDots[i].backgroundColor = outerUnavailable.contains(i)
-                ? NSColor.systemGray.withAlphaComponent(0.6).cgColor : Prefs.accent.cgColor
-            CATransaction.commit()
-            Self.tint(outerIcons[i], selected: on)
-            g.alphaValue = outerAlpha(i)
+        for (i, v) in outerIcons.enumerated() {
+            Self.tint(v, selected: i == outerHighlighted)
+            v.alphaValue = (!anyPick || i == outerHighlighted ? 1 : 0.6) * (outerUnavailable.contains(i) ? 0.4 : 1)
         }
         let pickedOff = (highlighted.map { unavailable.contains($0) } ?? false)
             || (outerHighlighted.map { outerUnavailable.contains($0) } ?? false)
@@ -240,27 +261,20 @@ final class GlassMenuView: RoundMenuDrawView {
         }
     }
 
-    // Outer bubbles fade in as they slide out; while you point at something, the others dim.
-    private func outerAlpha(_ i: Int) -> CGFloat {
-        let reveal = min(1, max(0, outerReveal) * 1.6)
-        let anyPick = highlighted != nil || outerHighlighted != nil
-        return reveal * (!anyPick || i == outerHighlighted ? 1 : 0.7) * (outerUnavailable.contains(i) ? 0.4 : 1)
-    }
-
-    // Outer bubbles slide out from the disc edge to their place as you reach.
+    // The outer layer grows out from under the disc as you reach, its slices uncovered as it goes.
     private func layoutOuter() {
-        guard built else { return }
+        guard built, let g = outerDisc else { return }
         let r = max(0, min(1, outerReveal))
         let c = NSPoint(x: bounds.midX, y: bounds.midY)
-        let start = Self.diameter / 2 + Self.outerButtonSize / 2 + 2   // just outside the disc: no blobs
-        for (i, g) in outerBubbles.enumerated() {
-            let a = Self.angle(i, count: outer.count)
-            let dist = start + r * (Self.outerRadius - start)
-            let s = Self.outerButtonSize
-            g.frame = NSRect(x: c.x + dist * cos(a) - s / 2, y: c.y + dist * sin(a) - s / 2, width: s, height: s)
-            g.isHidden = r < 0.02
-            g.alphaValue = outerAlpha(i)
-        }
+        let start = Self.diameter / 2
+        let rad = start + (Self.outerDiscRadius - start) * (1 - pow(1 - r, 2))
+        g.isHidden = r < 0.02
+        g.frame = NSRect(x: c.x - rad, y: c.y - rad, width: 2 * rad, height: 2 * rad)
+        g.cornerRadius = rad
+        g.contentView?.frame = g.bounds
+        let R = Self.outerDiscRadius
+        outerHolder.frame = NSRect(x: rad - R, y: rad - R, width: 2 * R, height: 2 * R)
+        g.alphaValue = min(1, r * 1.6)
     }
 
     // An icon (with the shape under it for shaped screenshots), or a short word if there's no icon.

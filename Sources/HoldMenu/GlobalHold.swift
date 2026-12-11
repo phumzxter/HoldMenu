@@ -63,7 +63,7 @@ class RoundMenuDrawView: NSView {
     static var buttonSize: CGFloat { 34 * Prefs.scale }
     static var outerRadius: CGFloat { 112 * Prefs.scale }
     static var outerButtonSize: CGFloat { 28 * Prefs.scale }
-    static var fullDiameter: CGFloat { 2 * (outerRadius + outerButtonSize / 2 + 10) }
+    static var fullDiameter: CGFloat { 2 * (outerRadius + 40 * Prefs.scale) }
     // How far from the press a slide reaches the outer ring, and where it starts fading in.
     static var outerReach: CGFloat { 90 * Prefs.scale }
     static var outerRevealStart: CGFloat { 60 * Prefs.scale }
