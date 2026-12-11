@@ -2,11 +2,282 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HoldMenu</title>
-<meta http-equiv="refresh" content="0; url=touch-test/">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>HoldMenu — Coming soon</title>
+<meta name="description" content="HoldMenu. Press and hold anywhere on your Mac. Coming soon.">
+<meta name="theme-color" content="#050407">
+<link rel="icon" id="fav" href="data:,">
+<style>
+  :root { --bg: #050407; --ink: #e9e6f0; --pink: #ff4f8b; --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace; }
+  html, body { margin: 0; height: 100%; background: var(--bg); overflow: hidden; }
+  body { -webkit-font-smoothing: antialiased; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; image-rendering: pixelated; }
+  .txt { position: fixed; left: 0; right: 0; bottom: 10vh; text-align: center; pointer-events: none; }
+  h1, p { margin: 0; font: 500 11px/1 var(--mono); text-transform: uppercase; color: var(--ink); letter-spacing: .62em; text-indent: .62em; }
+  h1 { opacity: 0; transition: opacity 1.6s ease 1.8s, letter-spacing .9s cubic-bezier(.2,.9,.2,1), text-indent .9s cubic-bezier(.2,.9,.2,1); }
+  h1.on { opacity: .82; }
+  h1.done { letter-spacing: .3em; text-indent: .3em; transition-delay: 0s; }
+  p { margin-top: 18px; font-size: 9px; letter-spacing: .42em; text-indent: .42em; opacity: 0; transition: opacity 1.2s ease; }
+  p.on { opacity: .32; }
+  h1 i { font-style: normal; color: var(--pink); }
+  #ring { position: fixed; width: 56px; height: 56px; margin: -28px 0 0 -28px; pointer-events: none; opacity: 0; transition: opacity .15s; }
+  #ring.on { opacity: 1; }
+  #ring circle { fill: none; stroke-width: 2; }
+  #ring .tr { stroke: rgba(233,230,240,.14); }
+  #ring .arc { stroke: var(--pink); stroke-linecap: round; stroke-dasharray: 138.2; stroke-dashoffset: 138.2; transform: rotate(-90deg); transform-origin: 28px 28px; }
+  .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  @media (prefers-reduced-motion: reduce) { h1, p { transition: none; } }
+</style>
 </head>
 <body>
-<p><a href="touch-test/">Open the touchscreen hold test</a></p>
+<canvas id="k" aria-hidden="true"></canvas>
+<svg id="ring" viewBox="0 0 56 56" aria-hidden="true"><circle class="tr" cx="28" cy="28" r="22"/><circle class="arc" id="arc" cx="28" cy="28" r="22"/></svg>
+<div class="txt">
+  <h1 id="t"><span class="vh">HoldMenu. </span><span id="tt">Coming soon</span></h1>
+  <p id="hint" aria-hidden="true">Press and hold anywhere</p>
+</div>
+<noscript><style>h1{opacity:.82}</style></noscript>
+<script>
+// HoldMenu's mark (a ring of six slices, one pulled out) as a slowly turning 3D object in dot-matrix
+// pixels, like an engraving under a moving light. Each grid cell casts a ray at the tilted,
+// extruded mark. The hit is lit as dark metal: a key light circles, so a glint travels over the
+// slices and the bevelled edges catch it. The pink slice glows. Each cell's shade becomes 0 to 4
+// dots in a 2×2 block through a Bayer matrix. Press and hold anywhere: a ring fills, then the pink
+// slice snaps out in a burst of sparks.
+(() => {
+  const cv = document.getElementById('k'), ctx = cv.getContext('2d', { alpha: false });
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map(v => (v + .5) / 16);
+  const R0 = .17, R1 = .40, GAP = .05, PULL = .05, PICK = 1, N = 6, DEPTH = .075, BEVEL = .02;
+  const centre = i => Math.PI / 2 - i * 2 * Math.PI / N;
+  const CX = [], CY = [];
+  for (let i = 0; i < N; i++) { CX.push(Math.cos(centre(i))); CY.push(Math.sin(centre(i))); }
+  const HALF = Math.PI / N;
+  const BG = [5, 4, 7];
+
+  let W, H, cols, rows, img, data, PW, bgData;
+  function size() {
+    W = innerWidth; H = innerHeight;
+    const cell = Math.max(4, Math.round(Math.min(W, H) / 210));
+    cols = Math.ceil(W / cell); rows = Math.ceil(H / cell);
+    PW = cols * 2;
+    cv.width = PW; cv.height = rows * 2;
+    img = ctx.createImageData(PW, rows * 2); data = img.data;
+    bgData = new Uint8ClampedArray(data.length);
+    for (let q = 0; q < bgData.length; q += 4) { bgData[q] = BG[0]; bgData[q + 1] = BG[1]; bgData[q + 2] = BG[2]; bgData[q + 3] = 255; }
+  }
+  size(); addEventListener('resize', size);
+
+  // Each slice's offset along its own centre angle (the intro and the pick move them).
+  const off = new Float32Array(N);
+  // Hit test in the mark's plane: the slice index, or -1. Details of the hit go in h*.
+  let hx = 0, hy = 0, hr = 0, hd = 0, hhalf = 0;
+  function sliceAt(x, y, all) {
+    let near = Math.round((Math.PI / 2 - Math.atan2(y, x)) / (2 * Math.PI / N)); near = ((near % N) + N) % N;
+    const count = all ? N : (near === PICK ? 1 : 2);
+    for (let k = 0; k < count; k++) {
+      const i = all ? k : (k === 0 ? PICK : near);
+      const px = x - CX[i] * off[i], py = y - CY[i] * off[i];
+      const r = Math.hypot(px, py);
+      if (r < R0 || r > R1) continue;
+      const d = Math.atan2(CX[i] * py - CY[i] * px, CX[i] * px + CY[i] * py);
+      const half = HALF - GAP / (2 * r);
+      if (Math.abs(d) <= half) { hx = px; hy = py; hr = r; hd = d; hhalf = half; return i; }
+    }
+    return -1;
+  }
+
+  const sparks = [], dust = [];
+  for (let k = 0; k < 90; k++) dust.push({ x: Math.random(), y: Math.random(), s: .2 + Math.random() * .8, p: Math.random() * 6.28 });
+
+  // Press and hold anywhere, like the app.
+  const ringEl = document.getElementById('ring'), arc = document.getElementById('arc');
+  let holdT = null, downX = 0, downY = 0, snapAt = -1e9, burst = 0;
+  function cancelHold() { clearTimeout(holdT); holdT = null; ringEl.classList.remove('on'); arc.style.transition = 'none'; arc.style.strokeDashoffset = 138.2; }
+  addEventListener('pointerdown', e => {
+    downX = e.clientX; downY = e.clientY;
+    cancelHold();
+    ringEl.style.left = downX + 'px'; ringEl.style.top = downY + 'px';
+    ringEl.classList.add('on'); void arc.getBoundingClientRect();
+    arc.style.transition = 'stroke-dashoffset 500ms cubic-bezier(.4,0,1,1)'; arc.style.strokeDashoffset = 0;
+    holdT = setTimeout(() => { holdT = null; ringEl.classList.remove('on'); fire(); }, 500);
+  });
+  addEventListener('pointermove', e => { if (holdT && Math.hypot(e.clientX - downX, e.clientY - downY) > 14) cancelHold(); });
+  addEventListener('pointerup', () => { if (holdT) cancelHold(); });
+  addEventListener('pointercancel', cancelHold);
+  addEventListener('contextmenu', e => e.preventDefault());
+  const h1 = document.getElementById('t'), tt = document.getElementById('tt'), hint = document.getElementById('hint');
+  function fire() {
+    snapAt = performance.now(); burst = 46;
+    navigator.vibrate?.(12);
+    tt.innerHTML = 'Hold<i>.</i> Slide<i>.</i> Done<i>.</i>'; h1.classList.add('done');
+    hint.classList.remove('on');
+    clearTimeout(fire.t);
+    fire.t = setTimeout(() => { tt.textContent = 'Coming soon'; h1.classList.remove('done'); }, 2600);
+  }
+
+  const pointer = { x: 0, y: 0, tx: 0, ty: 0 };
+  addEventListener('pointermove', e => { pointer.tx = (e.clientX / W - .5) * 2; pointer.ty = (e.clientY / H - .5) * 2; });
+  document.addEventListener('pointerleave', () => { pointer.tx = pointer.ty = 0; });
+
+  const ease = x => 1 - Math.pow(1 - Math.min(1, Math.max(0, x)), 3);
+  const t0 = performance.now();
+  let last = t0;
+
+  function put(c, r, lum, R, G, B) {
+    if (lum <= 0 || c < 0 || r < 0 || c >= cols || r >= rows) return;
+    const lv = Math.min(4, lum * 4.2), n = Math.floor(lv) + ((lv % 1) > BAYER[(r & 3) * 4 + (c & 3)] ? 1 : 0);
+    if (!n) return;
+    const base = (r * 2 * PW + c * 2) * 4;
+    // Dot order: top-left, bottom-right, top-right, bottom-left.
+    const spots = [base, base + (PW + 1) * 4, base + 4, base + PW * 4];
+    for (let k = 0; k < n; k++) { const s = spots[k]; data[s] = R; data[s + 1] = G; data[s + 2] = B; }
+  }
+
+  function frame(now) {
+    const t = (now - t0) / 1000, dt = Math.min(.05, (now - last) / 1000); last = now;
+    pointer.x += (pointer.tx - pointer.x) * .05; pointer.y += (pointer.ty - pointer.y) * .05;
+
+    // Intro: the slices fly in from far out, one after another.
+    let intro = false;
+    for (let i = 0; i < N; i++) {
+      const e = reduce ? 1 : ease((t - .25 - i * .09) / 1.3);
+      off[i] = (1 - e) * (1.1 + i * .08);
+      if (e < 1) intro = true;
+    }
+    // The pick: a slow beat once assembled, plus a bigger snap after a hold.
+    const beat = (Math.max(0, t - 2.2) % 6.5) / 6.5;
+    let pull = beat < .1 ? beat / .1 : beat < .66 ? 1 : beat < .78 ? 1 - (beat - .66) / .12 : 0;
+    pull = reduce ? 1 : (t < 2.2 ? 0 : pull * pull * (3 - 2 * pull));
+    const sn = (now - snapAt) / 1000;
+    const snap = sn < 0 ? 0 : sn < .12 ? sn / .12 : sn < 1.4 ? 1 : sn < 1.9 ? 1 - (sn - 1.4) / .5 : 0;
+    off[PICK] += PULL * Math.max(pull, snap) + snap * PULL * 1.3;
+
+    // A slow turn and tilt, nudged by the pointer, with a kick on the snap.
+    const kick = snap > 0 ? Math.sin(Math.min(1, sn / .5) * Math.PI) * .12 : 0;
+    const yaw = reduce ? -.35 : Math.sin(t * .21) * .5 - .22 + pointer.x * .32 + kick;
+    const pitch = reduce ? .55 : .58 + Math.sin(t * .16) * .12 + pointer.y * .22;
+    const spin = reduce ? 0 : -t * .045 + (1 - ease((t - .2) / 2.2)) * 1.2;
+    const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch), cs = Math.cos(spin), ss = Math.sin(spin);
+    // world = Ry · Rx · Rz · local, so local = Rzᵀ · Rxᵀ · Ryᵀ · world.
+    const toLocal = (wx, wy, wz) => {
+      const x = cy * wx - sy * wz, z = sy * wx + cy * wz;
+      const y2 = cp * wy + sp * z, z2 = -sp * wy + cp * z;
+      return [cs * x + ss * y2, -ss * x + cs * y2, z2];
+    };
+    const toWorld = (lx, ly) => {
+      const x1 = cs * lx - ss * ly, y1 = ss * lx + cs * ly;
+      return [cy * x1 + sy * sp * y1, cp * y1];
+    };
+    const dir = toLocal(0, 0, 1);
+    // The key light circles slowly, so a glint travels over the slices.
+    const la = t * .33;
+    let L = [Math.sin(la) * .85, .55 + Math.cos(la * .8) * .35, -.75];
+    const ln = Math.hypot(L[0], L[1], L[2]); L = toLocal(L[0] / ln, L[1] / ln, L[2] / ln);
+    let Hx = L[0] - dir[0], Hy = L[1] - dir[1], Hz = L[2] - dir[2];
+    const hn = Math.hypot(Hx, Hy, Hz); Hx /= hn; Hy /= hn; Hz /= hn;
+    const faceZ = dir[2] > 0 ? -1 : 1;
+
+    const scale = Math.min(cols, rows) * (W < 600 ? .9 : .7);
+    const ox = cols / 2, oy = rows * (H > W ? .42 : .44);
+    const reach = (R1 + .08 + (intro ? 1.6 : PULL * 2.4)) * scale;
+    const pc = toWorld(CX[PICK] * (.29 + off[PICK]), CY[PICK] * (.29 + off[PICK]));
+    const gx = ox + pc[0] * scale, gy = oy - pc[1] * scale, gs = scale * .15;
+    const glowOn = intro ? 0 : 1;
+
+    data.set(bgData);
+
+    // Dust: faint dots drifting up.
+    if (!reduce) for (const d of dust) {
+      d.y -= dt * .006 * d.s; if (d.y < 0) d.y += 1;
+      put(Math.floor(d.x * cols), Math.floor(d.y * rows), .12 * (.5 + .5 * Math.sin(t * 1.3 * d.s + d.p)) * d.s, 200, 196, 215);
+    }
+
+    const r0 = Math.max(0, Math.floor(oy - reach)), r1 = Math.min(rows, Math.ceil(oy + reach));
+    const c0 = Math.max(0, Math.floor(ox - reach)), c1 = Math.min(cols, Math.ceil(ox + reach));
+    const steps = 6, zStart = dir[2] > 0 ? -DEPTH / 2 : DEPTH / 2, zStep = (dir[2] > 0 ? DEPTH : -DEPTH) / steps;
+    for (let r = r0; r < r1; r++) {
+      for (let c = c0; c < c1; c++) {
+        const wx = (c - ox) / scale, wy = (oy - r) / scale;
+        const o = toLocal(wx, wy, -2);
+        let hit = -1, k = 0;
+        for (; k <= steps; k++) {
+          const s = (zStart + zStep * k - o[2]) / dir[2];
+          hit = sliceAt(o[0] + dir[0] * s, o[1] + dir[1] * s, intro);
+          if (hit >= 0) break;
+        }
+        if (hit < 0) {
+          // The pink slice's glow on the dark around it.
+          if (glowOn) {
+            const g = Math.exp(-(((c - gx) ** 2) + ((r - gy) ** 2)) / (gs * gs)) * (.05 + .14 * snap);
+            if (g > .01) put(c, r, g, 255, 79, 139);
+          }
+          continue;
+        }
+        // Normal: the face (tilted towards the nearest edge inside its bevel), or the side wall.
+        const eo = R1 - hr, ei = hr - R0, es = (hhalf - Math.abs(hd)) * hr;
+        const ux = hx / hr, uy = hy / hr;
+        let ex, ey, ed;
+        if (eo <= ei && eo <= es) { ex = ux; ey = uy; ed = eo; }
+        else if (ei <= es) { ex = -ux; ey = -uy; ed = ei; }
+        else { const sg = hd > 0 ? 1 : -1; ex = -uy * sg; ey = ux * sg; ed = es; }
+        let nx, ny, nz;
+        if (k === 0) {
+          const b = ed < BEVEL ? (1 - ed / BEVEL) * 1.6 : 0;
+          nx = ex * b; ny = ey * b; nz = faceZ;
+          const nn = Math.hypot(nx, ny, nz); nx /= nn; ny /= nn; nz /= nn;
+        } else { nx = ex; ny = ey; nz = 0; }
+        const diff = Math.max(0, nx * L[0] + ny * L[1] + nz * L[2]);
+        const spec = Math.pow(Math.max(0, nx * Hx + ny * Hy + nz * Hz), 38);
+        const pink = hit === PICK;
+        let lum = pink ? .26 + .55 * diff + .9 * spec : .045 + .26 * diff + 1.15 * spec;
+        if (k > 0) lum *= .55;
+        if (pink) { const w = Math.min(1, spec * 1.4); put(c, r, lum, 255, Math.min(255, 62 + lum * 40 + w * 150), Math.min(255, 128 + lum * 30 + w * 110)); }
+        else { const v = Math.min(255, 175 + lum * 90); put(c, r, lum, v, v - 3, Math.min(255, v + 10)); }
+      }
+    }
+
+    // Sparks from the pink slice's outer edge: a few while it's out, a burst on a snap.
+    if (!reduce && !intro) {
+      if (Math.max(pull, snap) > .95 && Math.random() < .12) burst += 1;
+      const dw = toWorld(CX[PICK], CY[PICK]);
+      while (burst > 0) {
+        burst--;
+        const a = centre(PICK) + (Math.random() - .5) * 1.0;
+        const p = toWorld(CX[PICK] * off[PICK] + Math.cos(a) * R1, CY[PICK] * off[PICK] + Math.sin(a) * R1);
+        const v = (snap > 0 ? .55 : .2) * (.4 + Math.random()) * scale;
+        sparks.push({ x: ox + p[0] * scale, y: oy - p[1] * scale,
+                      vx: (dw[0] + (Math.random() - .5) * .7) * v, vy: (-dw[1] + (Math.random() - .5) * .7) * v,
+                      life: 1, hot: snap > 0 });
+      }
+    }
+    for (let k = sparks.length - 1; k >= 0; k--) {
+      const s = sparks[k];
+      s.x += s.vx * dt; s.y += s.vy * dt; s.vy += rows * .05 * dt; s.vx *= .985; s.vy *= .985;
+      s.life -= dt * (s.hot ? .7 : 1.1);
+      if (s.life <= 0 || s.x < 0 || s.y < 0 || s.x >= cols || s.y >= rows) { sparks.splice(k, 1); continue; }
+      if (Math.random() > s.life + .25) continue;
+      put(Math.floor(s.x), Math.floor(s.y), .6 + s.life * .5, 255, Math.min(255, 110 + s.life * 140), Math.min(255, 165 + s.life * 90));
+      put(Math.floor(s.x - s.vx * .03), Math.floor(s.y - s.vy * .03), s.life * .35, 240, 90, 150);
+    }
+
+    ctx.putImageData(img, 0, 0);
+    if (!reduce) requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+  requestAnimationFrame(() => h1.classList.add('on'));
+  setTimeout(() => hint.classList.add('on'), 4200);
+
+  // Favicon: the flat mark, from the same geometry.
+  const P = (r, a) => `${(50 + r * 100 * Math.cos(a)).toFixed(2)} ${(50 - r * 100 * Math.sin(a)).toFixed(2)}`;
+  const paths = Array.from({ length: N }, (_, i) => {
+    const a = centre(i), h0 = HALF - GAP / (2 * R0), h1 = HALF - GAP / (2 * R1);
+    const dx = i === PICK ? CX[i] * PULL * 100 : 0, dy = i === PICK ? -CY[i] * PULL * 100 : 0;
+    return `<path transform='translate(${dx.toFixed(2)} ${dy.toFixed(2)})' fill='${i === PICK ? '#ff4f8b' : '#f2f2f5'}' d='M${P(R1, a + h1)}A${R1 * 100} ${R1 * 100} 0 0 1 ${P(R1, a - h1)}L${P(R0, a - h0)}A${R0 * 100} ${R0 * 100} 0 0 0 ${P(R0, a + h0)}Z'/>`;
+  }).join('');
+  document.getElementById('fav').href = 'data:image/svg+xml,' + encodeURIComponent(
+    `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='#16121F'/><g transform='translate(12 12) scale(.76)'>${paths}</g></svg>`);
+})();
+</script>
 </body>
 </html>
