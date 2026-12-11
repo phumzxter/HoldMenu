@@ -63,7 +63,7 @@ Then try it: in Safari, press and hold still for half a second, slide towards a 
 
 ## Per-app menus
 
-The menus live in `~/Library/Application Support/HoldMenu/menus.json`, which is created on first run. The easiest way to change it is **Settings → Menus**; to edit the file by hand, choose **Troubleshooting → Edit menus…** in the menu bar menu. Changes apply on your next hold, with no restart.
+Your changes live in `~/Library/Application Support/HoldMenu/menus.json`, which is created on first run. Built-in menus you haven't changed aren't copied into it, so they improve with each update. The easiest way to change it is **Settings → Menus**; to edit the file by hand, choose **Troubleshooting → Edit menus…** in the menu bar menu. Changes apply on your next hold, with no restart.
 
 Built-in menus:
 

@@ -24,7 +24,7 @@ import AppKit
 //         fallback and may be "". Settings → Menus writes these for you.
 // 2 to 8 actions per app; they are placed clockwise starting at the top.
 
-struct ActionConfig: Codable {
+struct ActionConfig: Codable, Equatable {
     var label: String
     var name: String
     var key: String
@@ -33,7 +33,7 @@ struct ActionConfig: Codable {
     var path: [String]? // optional menu bar item to press, e.g. ["File", "Export…"]; key is then the fallback ("" = none)
 }
 
-struct AppConfig: Codable {
+struct AppConfig: Codable, Equatable {
     var name: String?
     var enabled: Bool?
     var actions: [ActionConfig]?
@@ -236,7 +236,13 @@ private let generalMore: [ActionConfig] = [
     shot("1:1"),
 ]
 
-func defaultMenuConfig() -> MenuConfig {
+// The built-in menus, built once.
+func defaultMenuConfig() -> MenuConfig { builtInMenus }
+private let builtInMenus = makeBuiltInMenus(researched: true)
+// The menus older versions wrote into menus.json, before the researched ones existed.
+let legacyBuiltInApps = makeBuiltInMenus(researched: false).apps
+
+private func makeBuiltInMenus(researched: Bool) -> MenuConfig {
     var apps: [String: AppConfig] = [
         "default": AppConfig(name: "Any other app", enabled: true, actions: generalMenu, more: generalMore),
         "com.apple.finder": AppConfig(name: "Finder", enabled: true, actions: finderMenu, more: finderMore),
@@ -259,7 +265,7 @@ func defaultMenuConfig() -> MenuConfig {
     ]
     for (id, name) in editors { apps[id] = AppConfig(name: name, enabled: true, actions: editorMenu, more: editorMore) }
     // Researched menus for popular apps (AppMenus.swift) replace the generic ones above where they overlap.
-    for (id, app) in researchedMenus { apps[id] = app }
+    if researched { for (id, app) in researchedMenus { apps[id] = app } }
     return MenuConfig(holdSeconds: 0.5, autoMenus: true, flick: true, apps: apps)
 }
 
@@ -283,9 +289,8 @@ final class MenuConfigStore {
         do {
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-            try encoder.encode(c).write(to: url, options: .atomic)
-            cached = c
-            cachedDate = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date
+            try encoder.encode(Self.ownEntries(c)).write(to: url, options: .atomic)
+            cached = nil   // re-read (and the built-ins merged back in) on next use
         } catch {
             writeLog("[config] could not save menus.json: \(error.localizedDescription)")
         }
@@ -298,7 +303,9 @@ final class MenuConfigStore {
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-            try encoder.encode(defaultMenuConfig()).write(to: url)
+            // Only settings and the user's own changes go in the file; built-in menus come from the app,
+            // so they improve with each update.
+            try encoder.encode(MenuConfig(holdSeconds: nil, autoMenus: nil, flick: nil, apps: [:])).write(to: url)
             writeLog("[config] created \(url.path)")
         } catch {
             writeLog("[config] could not create menus.json: \(error.localizedDescription)")
@@ -313,20 +320,41 @@ final class MenuConfigStore {
         var c: MenuConfig
         do {
             c = try JSONDecoder().decode(MenuConfig.self, from: Data(contentsOf: url))
+            loadFailed = false
+            // Older versions copied every built-in menu into the file, which froze them. Copies nobody
+            // changed are taken out, so those apps get the current built-in menu.
+            let own = Self.ownEntries(c)
+            if own.apps.count != c.apps.count {
+                writeLog("[config] \(c.apps.count - own.apps.count) unchanged built-in menus now follow app updates")
+                save(own)
+                c = own
+            }
             // Apps added to the built-in list later still get their menu; entries in the file always win.
             for (id, app) in defaultMenuConfig().apps where c.apps[id] == nil {
                 c.apps[id] = app
             }
             writeLog("[config] loaded menus for \(c.apps.count) apps")
-            loadFailed = false
         } catch {
             loadFailed = true
             writeLog("[config] menus.json has a mistake, using built-in menus until it's fixed: \(error)")
             c = defaultMenuConfig()
         }
         cached = c
-        cachedDate = date
+        cachedDate = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date ?? date
         return c
+    }
+
+    // The config without entries that are just a copy of a built-in menu (current or older).
+    static func ownEntries(_ c: MenuConfig) -> MenuConfig {
+        var out = c
+        let builtIn = defaultMenuConfig().apps
+        // Files saved before the outer ring existed have no "more": those match on the inner ring alone.
+        func copies(_ app: AppConfig, _ b: AppConfig?) -> Bool {
+            guard let b = b, app.enabled != false, app.actions == b.actions else { return false }
+            return app.more == nil || app.more == b.more
+        }
+        out.apps = c.apps.filter { id, app in !copies(app, builtIn[id]) && !copies(app, legacyBuiltInApps[id]) }
+        return out
     }
 
     // HoldMenu on or off in one app (menu bar → "Use in <app>", Settings → Menus).
@@ -336,7 +364,9 @@ final class MenuConfigStore {
         guard bundleID != "default", !loadFailed else { return }
         var c = config()
         if var app = c.apps[bundleID] {
-            if on && app.actions == nil && app.more == nil {
+            if !on, app == defaultMenuConfig().apps[bundleID] {
+                c.apps[bundleID] = AppConfig(name: name, enabled: false, actions: nil, more: nil)
+            } else if on && app.actions == nil && app.more == nil {
                 c.apps.removeValue(forKey: bundleID)   // was only there to switch it off
             } else {
                 app.enabled = on

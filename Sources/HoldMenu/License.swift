@@ -11,6 +11,7 @@ final class License {
 
     static let trialLength: TimeInterval = 2 * 24 * 3600
     static let maxMacs = 2
+    static var trialDays: Int { Int(trialLength / 86400) }
     static let price = "$9.99"
     private static let publicKey = "AgeMCLAIyWy7m71KaVtsNyXdDRszVS8X/ssNUa1fECc="
     private static let revalidateEvery: TimeInterval = 7 * 24 * 3600

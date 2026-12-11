@@ -149,6 +149,11 @@ final class MenusModel: ObservableObject {
     }
 
     var hasBuiltIn: Bool { defaultMenuConfig().apps[selected] != nil }
+    // On the built-in menu, unchanged (it isn't in menus.json).
+    var isBuiltIn: Bool {
+        guard hasBuiltIn, !isAutomatic, let app = store.config().apps[selected] else { return false }
+        return MenuConfigStore.ownEntries(MenuConfig(holdSeconds: nil, autoMenus: nil, flick: nil, apps: [selected: app])).apps.isEmpty
+    }
 
     // Back to the built-in menu, or (for apps without one) back to the automatic menu.
     func restore() {
@@ -272,7 +277,8 @@ struct MenusTab: View {
         if model.selected == "default" { return "Used in every app that has no menu of its own." }
         if !model.enabled { return "Off in \(model.selectedName): holding there works as normal. Turn it back on any time." }
         if model.isAutomatic { return "Built from \(model.selectedName)'s menu bar. Change anything to make it your own." }
-        return "Changes are saved straight away and work on your next hold."
+        if model.isBuiltIn { return "Made for \(model.selectedName) and kept up to date with HoldMenu. Change anything to make it your own." }
+        return "Your own menu. Changes are saved straight away and work on your next hold."
     }
 
     private var list: some View {
@@ -347,7 +353,7 @@ struct MenusTab: View {
             Button(model.hasBuiltIn ? "Restore…" : "Use automatic…") { confirmRestore = true }
                 .buttonStyle(.borderless)
                 .controlSize(.small)
-                .disabled(model.isAutomatic || model.cantSave)
+                .disabled(model.isAutomatic || model.isBuiltIn || model.cantSave)
                 .help(model.hasBuiltIn ? "Put back HoldMenu's original menu for this app"
                                        : "Go back to the menu HoldMenu builds from this app's menu bar")
         }

@@ -649,8 +649,12 @@ private struct DonePage: View {
                     .padding(.horizontal, 14).padding(.vertical, 10)
                     .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.orange.opacity(0.12)))
                 } else {
-                    TipRow(symbol: "paintpalette", accent: accent, title: "Make it yours",
-                           text: "Colour, size and each app's actions are in Settings (⌘,).")
+                    TipRow(symbol: "square.grid.2x2", accent: accent, title: "Ready for your apps",
+                           text: "Mail, Slack, Figma and 50 more have menus made for them. Change any in Settings (⌘,).")
+                    if case .trial = License.shared.state {
+                        TipRow(symbol: "gift", accent: accent, title: "Free for \(License.trialDays) days",
+                               text: "Then \(License.price) once, for up to \(License.maxMacs) Macs. No account needed.")
+                    }
                 }
             }
             .frame(width: stageWidth)
