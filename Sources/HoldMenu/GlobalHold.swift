@@ -17,6 +17,13 @@ private func globalTapCallback(proxy: CGEventTapProxy, type: CGEventType,
     GlobalHold.shared.handle(type: type, event: event)
 }
 
+// Mouse moves and keystrokes, only while the key's menu or the Tools ring needs them (listen-only).
+private func watchTapCallback(proxy: CGEventTapProxy, type: CGEventType,
+                              event: CGEvent, refcon: UnsafeMutableRawPointer?) -> Unmanaged<CGEvent>? {
+    GlobalHold.shared.handleWatched(type: type, event: event)
+    return Unmanaged.passUnretained(event)
+}
+
 // Esc while the menu is up: cancel, and keep the key from the app.
 private func escTapCallback(proxy: CGEventTapProxy, type: CGEventType,
                             event: CGEvent, refcon: UnsafeMutableRawPointer?) -> Unmanaged<CGEvent>? {
@@ -326,14 +333,19 @@ final class GlobalHold {
     private var unavailable: (inner: Set<Int>, outer: Set<Int>) = ([], [])
     // Keyboard: hold the trigger key (right ⌥ by default) still for a moment and the menu opens at the
     // pointer; move the mouse towards an action and let go of the key (or click) to run it.
-    private var keyMode = false              // the open menu came from the key, not a press
+    private var keyMode = false { didSet { updateWatching() } }   // the open menu came from the key, not a press
     // The Tools ring stays open after you let go: click (or tap) a tool, Esc or click away to close.
-    private var clickMode = false
+    private var clickMode = false { didSet { updateWatching() } }
     private var menuCentre = NSPoint.zero    // where the open menu's middle really is (it moves away from edges)
     // Keep holding still once the menu is open and it turns into the Tools ring.
     private var stillTimer: Timer?
     private var inTools = false
-    private var keyTimer: Timer?
+    private var keyTimer: Timer? { didSet { updateWatching() } }
+    // Mouse moves and keystrokes come through a second, listen-only tap that is switched on only while
+    // they're needed, so ordinary typing and pointing never pass through HoldMenu.
+    private var watchTap: CFMachPort?
+    private var watchSource: CFRunLoopSource?
+    private var watching = false
     private static let keyHoldSeconds: TimeInterval = 0.3
 
     private let moveTolerance: CGFloat = 30   // movement allowed before the menu opens
@@ -349,9 +361,7 @@ final class GlobalHold {
         let mask = (CGEventMask(1) << CGEventMask(CGEventType.leftMouseDown.rawValue))
                  | (CGEventMask(1) << CGEventMask(CGEventType.leftMouseUp.rawValue))
                  | (CGEventMask(1) << CGEventMask(CGEventType.leftMouseDragged.rawValue))
-                 | (CGEventMask(1) << CGEventMask(CGEventType.mouseMoved.rawValue))
                  | (CGEventMask(1) << CGEventMask(CGEventType.flagsChanged.rawValue))
-                 | (CGEventMask(1) << CGEventMask(CGEventType.keyDown.rawValue))
         guard let t = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap,
                                         options: .defaultTap, eventsOfInterest: mask,
                                         callback: globalTapCallback, userInfo: nil) else {
@@ -363,6 +373,16 @@ final class GlobalHold {
         CGEvent.tapEnable(tap: t, enable: true)
         tap = t
         source = src
+        let watchMask = (CGEventMask(1) << CGEventMask(CGEventType.mouseMoved.rawValue))
+                      | (CGEventMask(1) << CGEventMask(CGEventType.keyDown.rawValue))
+        if let w = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .tailAppendEventTap, options: .listenOnly,
+                                     eventsOfInterest: watchMask, callback: watchTapCallback, userInfo: nil) {
+            let ws = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, w, 0)
+            CFRunLoopAddSource(CFRunLoopGetMain(), ws, .commonModes)
+            CGEvent.tapEnable(tap: w, enable: false)
+            watchTap = w
+            watchSource = ws
+        }
         AutoMenus.shared.startWatching()
         writeLog("[global-hold] ON: press and hold still in any app. Menus: \(MenuConfigStore.shared.url.path)")
         return true
@@ -383,7 +403,33 @@ final class GlobalHold {
         if let src = source { CFRunLoopRemoveSource(CFRunLoopGetMain(), src, .commonModes) }
         tap = nil
         source = nil
+        if let w = watchTap { CGEvent.tapEnable(tap: w, enable: false); CFMachPortInvalidate(w) }
+        if let ws = watchSource { CFRunLoopRemoveSource(CFRunLoopGetMain(), ws, .commonModes) }
+        watchTap = nil
+        watchSource = nil
+        watching = false
         writeLog("[global-hold] OFF")
+    }
+
+    private func updateWatching() {
+        let need = keyTimer != nil || keyMode || clickMode
+        guard need != watching, let w = watchTap else { return }
+        watching = need
+        CGEvent.tapEnable(tap: w, enable: need)
+    }
+
+    func handleWatched(type: CGEventType, event: CGEvent) {
+        switch type {
+        case .tapDisabledByTimeout, .tapDisabledByUserInput:
+            if watching, let w = watchTap { CGEvent.tapEnable(tap: w, enable: true) }
+        case .keyDown:
+            // Another key while the trigger key is down: it's a shortcut being typed (⌥E...), not a hold.
+            if keyTimer != nil { cancelKeyTimer() }
+        case .mouseMoved:
+            if clickMode, panel != nil { lastLocation = event.location; track(event.location) }
+            else if keyMode, armed || panel != nil { track(reachPoint(event)) }
+        default: break
+        }
     }
 
     func handle(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
@@ -406,16 +452,6 @@ final class GlobalHold {
         switch type {
         case .flagsChanged:
             triggerKeyChanged(event)
-            return pass
-
-        case .keyDown:
-            // Another key while the trigger key is down: it's a shortcut being typed (⌥E...), not a hold.
-            if keyTimer != nil { cancelKeyTimer() }
-            return pass
-
-        case .mouseMoved:
-            if clickMode, panel != nil { lastLocation = event.location; track(event.location) }
-            else if keyMode, armed || panel != nil { track(reachPoint(event)) }
             return pass
 
         case .leftMouseDown where (keyMode || clickMode) && (armed || panel != nil):

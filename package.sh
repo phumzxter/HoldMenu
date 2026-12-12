@@ -14,6 +14,8 @@ APP="dist/$APP_NAME.app"
 rm -rf dist
 mkdir -p "$APP/Contents/MacOS"
 cp "$BIN" "$APP/Contents/MacOS/$APP_NAME"
+# Drop debug symbols: about half the size, and nothing the app needs to run.
+strip -x "$APP/Contents/MacOS/$APP_NAME"
 # The app icon, drawn by the app itself so it always matches the logo in the app.
 mkdir -p "$APP/Contents/Resources"
 ICONSET="$(mktemp -d)/AppIcon.iconset"
