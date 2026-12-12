@@ -13,6 +13,9 @@ final class License {
     static let maxMacs = 2
     static var trialDays: Int { Int(trialLength / 86400) }
     static let price = "$9.99"
+    // Licensing is switched off until the shop and licence service are live: HoldMenu is free, there's
+    // no trial clock and nothing about buying is shown. Set to true in the release that starts selling.
+    static let enforced = false
     private static let publicKey = "AgeMCLAIyWy7m71KaVtsNyXdDRszVS8X/ssNUa1fECc="
     private static let revalidateEvery: TimeInterval = 7 * 24 * 3600
 
@@ -39,10 +42,11 @@ final class License {
         let left = trialEnd.timeIntervalSince(now)
         return left > 0 ? .trial(remaining: left) : .expired
     }
-    var allowsUse: Bool { state != .expired }
+    var allowsUse: Bool { !Self.enforced || state != .expired }
     var isLicensed: Bool { if case .licensed = state { return true } else { return false } }
 
     func start() {
+        guard Self.enforced else { return }   // no trial clock while HoldMenu is free
         _ = trialStart   // starts the clock on first launch
         scheduleExpiryCheck()
         revalidateIfDue()
@@ -247,6 +251,7 @@ final class License {
     // MARK: Words
 
     var menuTitle: String? {
+        guard Self.enforced else { return nil }
         switch state {
         case .licensed: return nil
         case .expired: return "Trial ended: Buy HoldMenu…"

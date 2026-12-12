@@ -98,10 +98,10 @@ enum WhatsNew {
 
     static let notes: [String: [(symbol: String, title: String, text: String)]] = [
         "1.1": [
-            ("circle.hexagongrid", "A new round menu", "Liquid Glass, a pink pick that glides to what you point at, and a little bloom when it opens."),
-            ("arrow.up.right.circle", "Outer ring and flick", "Slide further out for eight more actions, or flick before the menu even draws."),
-            ("slider.horizontal.3", "Settings and Menus", "Colours, light or dark, size, and each app's actions, all from the menu bar (⌘,)."),
-            ("hand.raised", "Calmer in daily use", "Switch it off for one app, pause it for an hour, or press Esc. Greyed-out actions show faint and never run."),
+            ("keyboard", "No touchscreen? Hold right ⌥", "The menu opens at the pointer, with the actions for the app under it. Move towards one and let go."),
+            ("wrench.and.screwdriver", "Tools", "Keep holding still for a colour picker, a website's tech stack, text from the screen and what an app is built with."),
+            ("sparkle.magnifyingglass", "Did AI make this?", "Check a photo's AI labels or get hints about selected text, all on your Mac."),
+            ("circle.hexagongrid", "A new round menu", "Liquid Glass, menus made for 59 popular apps, an outer ring and flick, and Settings for every app's actions."),
         ],
     ]
 

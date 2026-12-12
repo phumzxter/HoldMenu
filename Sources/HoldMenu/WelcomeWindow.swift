@@ -651,7 +651,7 @@ private struct DonePage: View {
                 } else {
                     TipRow(symbol: "square.grid.2x2", accent: accent, title: "Ready for your apps, plus Tools",
                            text: "Mail, Slack, Figma and 50 more have their own menus. Keep holding still for Tools: colour picker, site stack, AI checks.")
-                    if case .trial = License.shared.state {
+                    if License.enforced, case .trial = License.shared.state {
                         TipRow(symbol: "gift", accent: accent, title: "Free for \(License.trialDays) days",
                                text: "Then \(License.price) once, for up to \(License.maxMacs) Macs. No account needed.")
                     }

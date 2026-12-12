@@ -319,6 +319,7 @@ private struct GeneralTab: View {
 
     var body: some View {
         Form {
+            if License.enforced {
             Section("Licence") {
                 switch licence {
                 case .licensed(let key, let email):
@@ -368,6 +369,7 @@ private struct GeneralTab: View {
                     }
                     licenceButtons
                 }
+            }
             }
             Section {
                 Toggle("Hold menu on", isOn: Binding(get: { on }, set: { _ in
