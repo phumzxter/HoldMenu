@@ -115,7 +115,8 @@ final class AutoMenus {
     // The outer ring of the saved menu (may be empty).
     func outerActions(for app: NSRunningApplication) -> [MenuAction]? {
         guard let id = app.bundleIdentifier, let entry = entries[id] else { return nil }
-        return entry.actions.dropFirst(7).prefix(8).map(Self.ready)
+        // The last outer slot is always Tools.
+        return entry.actions.dropFirst(7).prefix(7).map(Self.ready) + MenuConfigStore.resolve([Tool.tools.config])
     }
 
     private static func ready(_ a: AutoAction) -> MenuAction {

@@ -633,8 +633,8 @@ private struct DonePage: View {
                 .padding(.top, 22)
 
             VStack(spacing: 12) {
-                TipRow(symbol: "petal", accent: accent, title: "It lives in your menu bar",
-                       text: "Click the HoldMenu icon to pause it or open Settings (⌘,).")
+                TipRow(symbol: "keyboard", accent: accent, title: "No touchscreen? Hold \(Prefs.triggerKey?.symbol ?? "Right ⌥")",
+                       text: "The menu opens at the pointer. Move towards an action, then let go of the key.")
                 TipRow(symbol: "wind", accent: accent, title: "Flick when you know the way",
                        text: "Hold, then flick towards an action. It runs before the menu even draws.")
                 if !model.axOK {
@@ -649,8 +649,8 @@ private struct DonePage: View {
                     .padding(.horizontal, 14).padding(.vertical, 10)
                     .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.orange.opacity(0.12)))
                 } else {
-                    TipRow(symbol: "square.grid.2x2", accent: accent, title: "Ready for your apps",
-                           text: "Mail, Slack, Figma and 50 more have menus made for them. Change any in Settings (⌘,).")
+                    TipRow(symbol: "square.grid.2x2", accent: accent, title: "Ready for your apps, plus Tools",
+                           text: "Mail, Slack, Figma and 50 more have their own menus. Keep holding still for Tools: colour picker, site stack, AI checks.")
                     if case .trial = License.shared.state {
                         TipRow(symbol: "gift", accent: accent, title: "Free for \(License.trialDays) days",
                                text: "Then \(License.price) once, for up to \(License.maxMacs) Macs. No account needed.")

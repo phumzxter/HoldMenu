@@ -490,6 +490,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         License.shared.start()
         if LicenseCLI.run(cliArgs) { return }
         if cliArgs.contains("--check-menus") { MenuCheck.run() }
+        if ToolsCLI.run(cliArgs) { exit(0) }
+        if let i = cliArgs.firstIndex(of: "--tools-snap"), i + 1 < cliArgs.count { ToolsSnapshot.run(into: cliArgs[i + 1]) }
         License.shared.onChange = { [weak self] in self?.refreshLicenseItems?() }
         if cliArgs.contains("--license") { LicenseWindowController.shared.show() }
         if let i = cliArgs.firstIndex(of: "--settings-snap"), i + 1 < cliArgs.count {
@@ -599,6 +601,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let shot = NSMenuItem(title: "Take screenshot…", action: #selector(takeScreenshot), keyEquivalent: "")
         shot.target = self
         menu.addItem(shot)
+        // Tools: also in the Tools ring of every menu.
+        let tools = NSMenu()
+        for tool in Tool.ring {
+            let mi = NSMenuItem(title: tool.name, action: #selector(runToolItem(_:)), keyEquivalent: "")
+            mi.target = self
+            mi.representedObject = tool.rawValue
+            mi.image = NSImage(systemSymbolName: tool.symbol, accessibilityDescription: nil)
+            mi.toolTip = tool.help
+            tools.addItem(mi)
+        }
+        let toolsItem = NSMenuItem(title: "Tools", action: nil, keyEquivalent: "")
+        toolsItem.submenu = tools
+        menu.addItem(toolsItem)
         // Tools for when something isn't working, kept out of the way.
         let help = NSMenu()
         for (title, sel) in [("Edit menus…", #selector(editMenusTapped)),
@@ -803,6 +818,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         sender.state = SMAppService.mainApp.status == .enabled ? .on : .off
         writeLog("Open at login: \(sender.state == .on ? "on" : "off")")
+    }
+
+    // Runs a tool on the app you were using before opening this menu.
+    @objc func runToolItem(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String, let tool = Tool(rawValue: raw) else { return }
+        let app = perAppTarget ?? NSWorkspace.shared.frontmostApplication
+        let p = NSEvent.mouseLocation
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { Tools.shared.run(tool, app: app, at: p) }
     }
 
     @objc func takeScreenshot() {

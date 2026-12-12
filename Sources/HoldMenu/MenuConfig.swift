@@ -54,7 +54,7 @@ struct MenuConfig: Codable {
 struct MenuAction {
     // key: press a shortcut. screenshot: HoldMenu's own area screenshot.
     // menuItem: press an item in the app's menu bar (menuPath), falling back to its shortcut.
-    enum Kind { case key, screenshot, menuItem }
+    enum Kind { case key, screenshot, menuItem, tool }
     let label: String
     let name: String
     let keyCode: CGKeyCode
@@ -64,6 +64,7 @@ struct MenuAction {
     var hasShortcut = true
     var shotRatio: String?      // screenshot with this shape already picked ("1:1", "9:16" ...)
     var icon: String?           // SF Symbol override from menus.json
+    var tool: Tool?             // kind .tool: which one
 }
 
 let screenshotKey = "screenshot"
@@ -178,8 +179,10 @@ private let browserMore: [ActionConfig] = [
     act("Find", "Find on page", "f", ["cmd"]),
     shot("9:16"),
     act("Zoom −", "Zoom out", "-", ["cmd"]),
-    shot("1:1"),
+    Tool.tools.config,
 ]
+// Before Tools existed (older versions wrote this into menus.json).
+private let browserMoreV1 = Array(browserMore.dropLast()) + [shot("1:1")]
 
 private let finderMore: [ActionConfig] = [
     act("Window", "New window", "n", ["cmd"]),
@@ -233,8 +236,9 @@ private let generalMore: [ActionConfig] = [
     act("Close", "Close window", "w", ["cmd"]),
     shot("9:16"),
     act("Zoom −", "Zoom out", "-", ["cmd"]),
-    shot("1:1"),
+    Tool.tools.config,
 ]
+private let generalMoreV1 = Array(generalMore.dropLast()) + [shot("1:1")]
 
 // The built-in menus, built once.
 func defaultMenuConfig() -> MenuConfig { builtInMenus }
@@ -244,7 +248,7 @@ let legacyBuiltInApps = makeBuiltInMenus(researched: false).apps
 
 private func makeBuiltInMenus(researched: Bool) -> MenuConfig {
     var apps: [String: AppConfig] = [
-        "default": AppConfig(name: "Any other app", enabled: true, actions: generalMenu, more: generalMore),
+        "default": AppConfig(name: "Any other app", enabled: true, actions: generalMenu, more: researched ? generalMore : generalMoreV1),
         "com.apple.finder": AppConfig(name: "Finder", enabled: true, actions: finderMenu, more: finderMore),
         "com.blackmagic-design.DaVinciResolve": AppConfig(name: "DaVinci Resolve", enabled: true, actions: resolveMenu, more: resolveMore),
         "com.blackmagic-design.DaVinciResolveLite": AppConfig(name: "DaVinci Resolve", enabled: true, actions: resolveMenu, more: resolveMore),
@@ -254,7 +258,7 @@ private func makeBuiltInMenus(researched: Bool) -> MenuConfig {
         "org.mozilla.firefox": "Firefox", "com.microsoft.edgemac": "Edge", "com.brave.Browser": "Brave",
         "com.ardia.browser": "Ardia",
     ]
-    for (id, name) in browsers { apps[id] = AppConfig(name: name, enabled: true, actions: browserMenu, more: browserMore) }
+    for (id, name) in browsers { apps[id] = AppConfig(name: name, enabled: true, actions: browserMenu, more: researched ? browserMore : browserMoreV1) }
     let terminals = [
         "com.apple.Terminal": "Terminal", "com.googlecode.iterm2": "iTerm2", "com.mitchellh.ghostty": "Ghostty",
         "dev.warp.Warp-Stable": "Warp", "net.kovidgoyal.kitty": "kitty",
@@ -449,6 +453,10 @@ final class MenuConfigStore {
                                       kind: .menuItem, menuPath: path, hasShortcut: code != nil, icon: a.icon))
                 continue
             }
+            if k.hasPrefix("tool:"), let t = Tool(rawValue: String(k.dropFirst(5))) {
+                out.append(MenuAction(label: a.label, name: a.name, keyCode: 0, flags: [], kind: .tool, icon: a.icon ?? t.symbol, tool: t))
+                continue
+            }
             if k == screenshotKey || k.hasPrefix(screenshotKey + ":") {
                 let ratio = k.hasPrefix(screenshotKey + ":") ? String(k.dropFirst(screenshotKey.count + 1)) : nil
                 out.append(MenuAction(label: a.label, name: a.name, keyCode: 0, flags: [], kind: .screenshot, shotRatio: ratio, icon: a.icon))
@@ -477,7 +485,7 @@ extension MenuAction {
     }()
 
     var shortcutText: String? {
-        guard kind != .screenshot, hasShortcut, let key = Self.keyNames[keyCode] else { return nil }
+        guard kind != .screenshot, kind != .tool, hasShortcut, let key = Self.keyNames[keyCode] else { return nil }
         var s = ""
         if flags.contains(.maskControl) { s += "⌃" }
         if flags.contains(.maskAlternate) { s += "⌥" }

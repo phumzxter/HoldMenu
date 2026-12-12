@@ -78,6 +78,8 @@ class RoundMenuDrawView: NSView {
     var unavailable: Set<Int> = [] { didSet { unavailableChanged() } }
     var outerUnavailable: Set<Int> = [] { didSet { unavailableChanged() } }
     func unavailableChanged() {}
+    // A word in the middle while nothing is picked ("Keep holding for Tools").
+    var hubHint: String? { didSet { if hubHint != oldValue { unavailableChanged() } } }
     // False when a blurred glass view sits behind this one (the live menu); true for the test window.
     var drawsOwnBackground = true
     var highlighted: Int? {
@@ -322,6 +324,17 @@ final class GlobalHold {
     private var beyond = false               // slid far past the menu: letting go cancels
     private var holdID = 0                   // which hold an availability check belongs to
     private var unavailable: (inner: Set<Int>, outer: Set<Int>) = ([], [])
+    // Keyboard: hold the trigger key (right ⌥ by default) still for a moment and the menu opens at the
+    // pointer; move the mouse towards an action and let go of the key (or click) to run it.
+    private var keyMode = false              // the open menu came from the key, not a press
+    // The Tools ring stays open after you let go: click (or tap) a tool, Esc or click away to close.
+    private var clickMode = false
+    private var menuCentre = NSPoint.zero    // where the open menu's middle really is (it moves away from edges)
+    // Keep holding still once the menu is open and it turns into the Tools ring.
+    private var stillTimer: Timer?
+    private var inTools = false
+    private var keyTimer: Timer?
+    private static let keyHoldSeconds: TimeInterval = 0.3
 
     private let moveTolerance: CGFloat = 30   // movement allowed before the menu opens
     private var deadZone: CGFloat { 28 * Prefs.scale }   // lift this close to where you pressed = cancel
@@ -336,6 +349,9 @@ final class GlobalHold {
         let mask = (CGEventMask(1) << CGEventMask(CGEventType.leftMouseDown.rawValue))
                  | (CGEventMask(1) << CGEventMask(CGEventType.leftMouseUp.rawValue))
                  | (CGEventMask(1) << CGEventMask(CGEventType.leftMouseDragged.rawValue))
+                 | (CGEventMask(1) << CGEventMask(CGEventType.mouseMoved.rawValue))
+                 | (CGEventMask(1) << CGEventMask(CGEventType.flagsChanged.rawValue))
+                 | (CGEventMask(1) << CGEventMask(CGEventType.keyDown.rawValue))
         guard let t = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap,
                                         options: .defaultTap, eventsOfInterest: mask,
                                         callback: globalTapCallback, userInfo: nil) else {
@@ -388,8 +404,30 @@ final class GlobalHold {
         }
 
         switch type {
+        case .flagsChanged:
+            triggerKeyChanged(event)
+            return pass
+
+        case .keyDown:
+            // Another key while the trigger key is down: it's a shortcut being typed (⌥E...), not a hold.
+            if keyTimer != nil { cancelKeyTimer() }
+            return pass
+
+        case .mouseMoved:
+            if clickMode, panel != nil { lastLocation = event.location; track(event.location) }
+            else if keyMode, armed || panel != nil { track(reachPoint(event)) }
+            return pass
+
+        case .leftMouseDown where (keyMode || clickMode) && (armed || panel != nil):
+            // A click while the key's menu (or the Tools ring) is open picks.
+            if clickMode { lastLocation = event.location; edgeOffset = .zero } else { _ = reachPoint(event) }
+            finishKeyMenu()
+            swallowUntilUp = true
+            return nil
+
         case .leftMouseDown:
             guard panel == nil, !armed else { return nil }
+            cancelKeyTimer()
             if Screenshotter.shared.isActive { return pass }   // dragging out a screenshot area
             if Prefs.isPaused { return pass }
             if !License.shared.allowsUse { License.shared.blockedHold(); return pass }   // trial over: clicks are untouched
@@ -472,6 +510,128 @@ final class GlobalHold {
         }
     }
 
+    // MARK: Tools ring
+
+    private func startStillTimer() {
+        stopStillTimer()
+        let started = Date()
+        let t = Timer(timeInterval: 0.1, repeats: true) { [weak self] timer in
+            guard let self = self, self.panel != nil, self.armed else { timer.invalidate(); return }
+            let held = Date().timeIntervalSince(started)
+            if held > 0.9 { self.drawView?.hubHint = "Hold for Tools" }
+            if held > 2.0 { self.stopStillTimer(); self.swapToTools() }
+        }
+        RunLoop.main.add(t, forMode: .common)
+        stillTimer = t
+    }
+
+    private func stopStillTimer() {
+        stillTimer?.invalidate()
+        stillTimer = nil
+        drawView?.hubHint = nil
+    }
+
+    // Swaps the open menu for the Tools ring in the same place; the hold (or key) carries on.
+    private func swapToTools() {
+        guard panel != nil, armed else { return }
+        closeMenu()
+        actions = MenuConfigStore.resolve(Tool.ring.map(\.config))
+        outer = []
+        appName = "Tools"
+        unavailable = ([], [])
+        lastPick = nil
+        inTools = true
+        Prefs.tick(.levelChange)
+        openMenu(at: downPoint)
+        writeLog("[global-hold] held still: Tools ring")
+    }
+
+    // Opens the Tools ring where the last menu was, once that one has faded.
+    private func openToolsRing() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) { [weak self] in
+            guard let self = self, self.panel == nil, !self.armed else { return }
+            self.actions = MenuConfigStore.resolve(Tool.ring.map(\.config))
+            self.outer = []
+            self.appName = "Tools"
+            self.unavailable = ([], [])
+            self.armed = true
+            self.clickMode = true
+            self.lastPick = nil
+            self.edgeOffset = .zero
+            self.startEscTap()
+            self.openMenu(at: self.downPoint)
+            writeLog("[global-hold] Tools ring open: click a tool, or Esc")
+        }
+    }
+
+    // MARK: Keyboard trigger
+
+    private func triggerKeyChanged(_ event: CGEvent) {
+        guard let key = Prefs.triggerKey, event.getIntegerValueField(.keyboardEventKeycode) == key.keyCode else {
+            // Any other modifier joining in means a shortcut, not a hold.
+            if keyTimer != nil { cancelKeyTimer() }
+            return
+        }
+        let isDown = event.flags.rawValue & key.deviceMask != 0
+        if isDown {
+            guard keyTimer == nil, !keyMode, panel == nil, !armed, pendingDown == nil, tap != nil,
+                  !Prefs.isPaused, !Screenshotter.shared.isActive else { return }
+            // Only the trigger key on its own.
+            let others: CGEventFlags = [.maskCommand, .maskControl, .maskShift, .maskAlternate]
+            let held = event.flags.intersection(others)
+            let own: CGEventFlags = key.keyCode == 61 ? .maskAlternate : key.keyCode == 54 ? .maskCommand
+                : key.keyCode == 62 ? .maskControl : .maskShift
+            guard held.subtracting(own).isEmpty else { return }
+            let p = CGEvent(source: nil)?.location ?? event.location
+            let t = Timer(timeInterval: Self.keyHoldSeconds, repeats: false) { [weak self] _ in
+                self?.keyTimer = nil
+                self?.armFromKey(at: p)
+            }
+            RunLoop.main.add(t, forMode: .common)
+            keyTimer = t
+        } else {
+            if keyTimer != nil { cancelKeyTimer(); return }   // just a tap
+            if keyMode { finishKeyMenu() }
+        }
+    }
+
+    private func cancelKeyTimer() {
+        keyTimer?.invalidate()
+        keyTimer = nil
+    }
+
+    private func armFromKey(at start: CGPoint) {
+        guard panel == nil, !armed, pendingDown == nil else { return }
+        if !License.shared.allowsUse { License.shared.blockedHold(); return }
+        // Start where the pointer is now (it may have moved during the short hold).
+        let p = CGEvent(source: nil)?.location ?? start
+        if isOverOwnWindow(p) { return }
+        let app = appUnder(p)
+        if let id = app?.bundleIdentifier, systemUIBundleIDs.contains(id) { return }
+        if MenuConfigStore.shared.appConfig(for: app?.bundleIdentifier).enabled == false { return }
+        targetApp = app
+        if let app = app { AutoMenus.shared.prepare(app) }
+        downPoint = p
+        edgeOffset = .zero
+        lastLocation = p
+        keyMode = true
+        writeLog("[global-hold] opened from the keyboard")
+        arm()
+    }
+
+    // The key was let go (or the mouse clicked): run what the pointer points at, or cancel near the middle.
+    private func finishKeyMenu() {
+        var pick = usable(selection(lastLocation.offset(by: edgeOffset)))
+        // In the Tools ring, a click well away from the ring closes it.
+        if clickMode {
+            let p = toCocoa(lastLocation)
+            if hypot(p.x - menuCentre.x, p.y - menuCentre.y) > RoundMenuDrawView.diameter / 2 + 30 { pick = nil }
+        }
+        closeMenu(picked: pick != nil)
+        disarm()
+        run(pick)
+    }
+
     // MARK: Helpers
 
     private func startTimer() {
@@ -507,7 +667,7 @@ final class GlobalHold {
         checkAvailability()
         HoldRing.shared.stop()
         Prefs.tick(.generic)
-        guard MenuConfigStore.shared.flickOn else {
+        guard MenuConfigStore.shared.flickOn, !keyMode else {
             openMenu(at: downPoint)
             return
         }
@@ -521,6 +681,10 @@ final class GlobalHold {
 
     private func disarm() {
         stopEscTap()
+        stopStillTimer()
+        inTools = false
+        keyMode = false
+        clickMode = false
         beyond = false
         armed = false
         flicking = false
@@ -596,6 +760,7 @@ final class GlobalHold {
             y = min(max(y, vf.minY), vf.maxY - d)
         }
         let frame = NSRect(x: x, y: y, width: d, height: d)
+        menuCentre = NSPoint(x: frame.midX, y: frame.midY)
 
         let panel = NSPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel],
                             backing: .buffered, defer: false)
@@ -665,6 +830,7 @@ final class GlobalHold {
         }
         self.panel = panel
         drawView = view
+        if !clickMode && !inTools && Prefs.holdForTools { startStillTimer() }
         writeLog("[global-hold] menu opened over \(targetApp?.localizedName ?? "?") (\(targetApp?.bundleIdentifier ?? "no bundle id")): "
                  + actions.map { $0.name }.joined(separator: ", ")
                  + (outer.isEmpty ? "" : " | outer: " + outer.map { $0.name }.joined(separator: ", ")))
@@ -714,6 +880,7 @@ final class GlobalHold {
 
     // Follows the finger: highlights the picked button, fades the outer ring in, ticks on each change.
     private func track(_ p: CGPoint) {
+        if stillTimer != nil, distance(p) > deadZone * 0.6 { stopStillTimer() }
         let pick = selection(p)
         if let view = drawView {
             let d = distance(p)
@@ -769,9 +936,10 @@ final class GlobalHold {
     // Esc pressed while a hold is armed or the menu is up: close it and run nothing.
     func cancelFromKeyboard() -> Bool {
         guard armed || panel != nil else { return false }
+        let fromKey = keyMode
         closeMenu()
         disarm()
-        swallowUntilUp = true
+        swallowUntilUp = !fromKey   // a key menu has no press to swallow
         writeLog("[global-hold] cancelled with Esc")
         return true
     }
@@ -801,7 +969,7 @@ final class GlobalHold {
     // Picks a button by direction (and, for the outer ring, distance) from where you pressed,
     // so you only need to slide towards it. Within the dead zone nothing is picked (cancel).
     private func selection(_ p: CGPoint) -> RingPick? {
-        let start = toCocoa(downPoint)
+        let start = clickMode ? menuCentre : toCocoa(downPoint)
         let now = toCocoa(p)
         return RoundMenuDrawView.pick(dx: now.x - start.x, dy: now.y - start.y,
                                       inner: actions.count, outer: outer.count, deadZone: deadZone)
@@ -828,6 +996,12 @@ final class GlobalHold {
     private func run(_ pick: RingPick?) {
         guard let pick = pick, let action = action(for: pick) else {
             writeLog("[global-hold] lifted near the centre or far past the menu: cancelled")
+            return
+        }
+        if action.kind == .tool, let tool = action.tool {
+            if tool == .tools { openToolsRing(); return }
+            let app = targetApp, at = toCocoa(downPoint)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { Tools.shared.run(tool, app: app, at: at) }
             return
         }
         if action.kind == .screenshot {

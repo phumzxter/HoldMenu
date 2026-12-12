@@ -158,6 +158,7 @@ final class GlassMenuView: RoundMenuDrawView {
         shortcutLabel.frame = NSRect(x: dc.x - w / 2, y: dc.y - 25 * Prefs.scale, width: w, height: 13)
         shortcutLabel.alignment = .center
         shortcutLabel.font = .monospacedSystemFont(ofSize: 9 * Prefs.scale, weight: .medium)
+        shortcutLabel.maximumNumberOfLines = 2
         shortcutLabel.textColor = Self.ink.withAlphaComponent(0.55)
         shortcutLabel.alphaValue = 0
         discContent.addSubview(shortcutLabel)
@@ -260,7 +261,7 @@ final class GlassMenuView: RoundMenuDrawView {
             ?? outerHighlighted.flatMap { $0 < outer.count ? outer[$0] : nil }
         let name: String? = picked.map { pickedOff ? "\($0.name)\nnot available" : $0.name }
         // The shortcut under the name, so it's learnt along the way (not for greyed-out picks).
-        let shortcut = pickedOff ? nil : picked?.shortcutText
+        let shortcut = pickedOff ? nil : picked?.shortcutText ?? (picked == nil ? hubHint : nil)
         if let sc = shortcut { shortcutLabel.stringValue = sc }
         let w = 2 * Self.hubRadius + 6, mid = Self.diameter / 2
         nameLabel.frame = NSRect(x: mid - w / 2, y: mid - 15 + (shortcut != nil ? 5 * Prefs.scale : 0), width: w, height: 30)

@@ -2,7 +2,7 @@
 
 A press-and-hold round menu for macOS. Hold still anywhere for half a second, and a round menu opens under your finger. Slide towards an action and lift to run it in the app you're using.
 
-It's a prototype for touchscreen Macs, such as the MacBook Pro with PROLED XDR Display. The aim is to make the touchscreen do more than scroll. It also works today with a trackpad.
+It's made first for touchscreen Macs, such as the MacBook Pro with PROLED XDR Display. The aim is to make the touchscreen do more than scroll. It also works with a trackpad, and with no touching at all: **hold the right Option key** and the menu opens at the pointer, with the actions for the app under it.
 
 ## Try it first, with nothing to install
 
@@ -42,7 +42,7 @@ Then try it: in Safari, press and hold still for half a second, slide towards a 
 - **Settings…** opens a window with four tabs. Changes apply the next time you hold:
   - **Appearance:** a live preview of the menu; primary colour (the pick, hold ring and flick badge; eight presets or any colour); secondary colour (icons and labels: automatic or custom); System, Light or Dark mode; Frosted or Clear glass; Small, Standard or Large size; whether the app's icon shows in the middle.
   - **Menus:** pick an app (and switch HoldMenu off for it if you like) (any app with its own menu, every running app, or "Any other app") and change its round menu with a live preview. Rename, drag to reorder or remove actions on the inner and outer ring; add one by recording a keyboard shortcut, as a screenshot, or straight from that app's own menu bar (commands without a shortcut work too). **Restore…** puts back the built-in menu; for other apps, **Use automatic…** goes back to the menu built from the app's menu bar. Changes are saved straight away.
-  - **Behaviour:** hold time, the hold ring, flick, automatic menus, haptic feedback and animations. Hold time, flick and automatic menus set here take priority over menus.json.
+  - **Behaviour:** hold time, the hold ring, flick, the keyboard key that opens the menu, holding still for Tools, automatic menus, haptic feedback and animations. Hold time, flick and automatic menus set here take priority over menus.json.
   - **General:** on/off, open at login, open menus.json or rebuild automatic menus, updates (check automatically or now), permissions, the log, and Reset to defaults.
 - The first screenshot asks for **Screen Recording** permission. Turn on HoldMenu under **System Settings → Privacy & Security → Screen Recording**, or screenshots show only the desktop.
 - **Update** to the latest version: `cd ~/Desktop/Projects/HoldMenu && git pull && ./install.sh`
@@ -57,6 +57,16 @@ Then try it: in Safari, press and hold still for half a second, slide towards a 
   - Each app gets its own menu, picked by the window under your finger. You can edit every menu (see below).
   - The menu is a small disc of Apple's Liquid Glass (macOS 26; frosted glass on older versions) with an icon for each action and the app's own icon in the middle. A pink dot glides to the action you point at and its name replaces the app icon. Outer-ring actions bead off the disc's edge as glass bubbles when you reach for them. A light trackpad tick plays as the selection moves. Set `"icon"` on an action in menus.json to choose its SF Symbol.
   - The Dock, menu bar and Control Center are left alone, so their own long-press menus still work.
+- **No touchscreen? Use a key.** Hold **right ⌥ Option** on its own for a moment and the menu opens where the pointer is, for the app under it. Move the mouse towards an action and let go of the key (or click) to run it; Esc cancels. Typing with ⌥ isn't affected: pressing any other key with it cancels the menu. Settings → Behaviour → **Keyboard** can use right ⌘, right ⌃ or right ⇧ instead, or switch the key off.
+- **Tools, for everyone and for developers.** Keep holding still for about 2 seconds after the menu opens (the middle says "Hold for Tools"), or pick **Tools** on the outer ring of a browser or general menu, or use **Tools** in the menu bar menu. A ring of tools opens:
+  - **Colour picker:** pick any colour on screen. You get HEX, RGB, HSL, SwiftUI, UIKit and the nearest Tailwind colour, ready to copy; **Compare…** picks a second colour and shows the WCAG contrast ratio (AA, AAA, large text). Your last 10 colours are kept.
+  - **Website stack:** in Safari, Chrome, Arc, Edge or Brave, see what the page is built with: framework, CMS, UI library, CSS framework, hosting and CDN, analytics, payments and more (271 technologies, with versions where the page shows them), plus the server, HTTP version, response time and which security headers it sends. It reads the public page without your cookies, so anything a page loads later with JavaScript or shows only after login can be missed.
+  - **Text from screen:** drag over anything to copy its text (and read QR codes and barcodes), using Apple's on-device text recognition.
+  - **App info:** what the app under the pointer is built with (Electron and its version, Chromium, Flutter, Qt, Catalyst, SwiftUI, AppKit, Python, Unity and others), its version, size, minimum macOS, who signed it, sandboxing, and whether it came from the App Store.
+  - **Did AI write this?:** select text in any app and get a hint: *Strong*, *Some* or *Few AI signs*, with the reasons (words chatbots overuse, set phrases, very even sentences, leftover Markdown, chatbot leftovers such as "As an AI language model"; typos and casual writing lean the other way). It works on English text of about 120 words or more. **It's a hint, not proof:** no tool can tell AI text for sure, and formal or non-native writing can be flagged wrongly, so please don't use it to accuse anyone.
+  - **Did AI make this photo?:** point at an image (in a browser, Finder, Preview or Photos), drop one in, or choose a file. HoldMenu reads labels saved inside the file: Content Credentials (C2PA) from ChatGPT, Google, Adobe Firefly, Microsoft and others; IPTC "made with generative AI" tags; settings saved by Stable Diffusion, ComfyUI, InvokeAI and others; and generator names. It says what the file's labels *say*, never that they're proven, and it can't see invisible watermarks such as SynthID. "No AI labels found" doesn't mean a person made it: most websites and screenshots strip these labels.
+  - **What's in this menu:** a card listing every action in the current app's menu, which way to slide for it, and its shortcut. Settings → Menus → **All apps…** shows the menus HoldMenu has made for each app.
+  - Everything runs on your Mac. Nothing is uploaded; the website tool only fetches the public page you're on.
 - **Screenshot of an area, in the shape you want.** Choose **Shot** from the hold menu (or **Take screenshot…** in the menu bar menu). The screen dims and a row of shapes appears: Free, 1:1, 4:3, 3:2, 16:9, 9:16, 4:5. Pick one (or press 1–7), then drag over the area; the selection keeps that shape. On release it's saved to the Desktop as a PNG, copied to the clipboard, and a preview shows in the corner for a few seconds (click it to open). Esc cancels. Your last shape is remembered.
 - **Normal clicks still work.** A press is held back for up to 0.5 s. If you let go or drag before then, the click or drag is replayed to the app unchanged.
 - **Test window.** It shows touch dots, a hold ring, two-finger swipe tab switching, and a log of every touch, click, and gesture. The log is also written to `~/touch-log.txt`.
@@ -143,6 +153,7 @@ The installed app asks for Accessibility itself. When running with `swift run`, 
 - `Sources/HoldMenu/GlobalHold.swift` contains the event tap that holds back presses, detects a still hold, and shows the floating round menu. It picks the action by slide direction and sends the shortcut to the front app.
 - `Sources/HoldMenu/MenuConfig.swift` contains the per-app menus and reads `menus.json`.
 - `Sources/HoldMenu/AutoMenu.swift` builds automatic menus from an app's menu bar (Accessibility API), saves them, and presses the chosen menu item.
+- `Sources/HoldMenu/Tools.swift` contains the Tools ring, the tool panels, the colour picker, text from screen and app info; `StackTool.swift` and `StackRules.swift` (rules in `StackRulesData.swift`) the website stack; `AIChecks.swift` and `AIDetect.swift` (word lists and generator names in `AIData.swift`) the AI checks; `MenuGuide.swift` the menu guide and the All apps library.
 - `Sources/HoldMenu/Screenshot.swift` contains the area screenshot: the dimmed overlay with shape buttons, the shape-locked drag, and the capture (macOS `screencapture`).
 - `Sources/HoldMenu/main.swift` contains the menu bar icon (installed app) and the test window: touch logging, hold ring, in-window round pop-up, and two-finger swipe to switch tabs.
 - `install.sh` builds a release copy, wraps it in `HoldMenu.app`, signs it on your Mac (no Apple developer account needed), copies it to Applications, and adds a login item (`~/Library/LaunchAgents/com.phumzxter.HoldMenu.plist`). The log goes to `~/Library/Logs/HoldMenu.log`.
@@ -150,5 +161,5 @@ The installed app asks for Accessibility itself. When running with `swift run`, 
 ## Status and open questions
 
 - Tested on an M1 MacBook Air with the trackpad (physical press and hold).
-- Not yet tested on a touchscreen Mac. The key question is whether finger touches on the screen reach the event tap as clicks (Apple's mouse emulation for touch). If they don't, touch input needs a different path, such as gesture recognizers.
+- Tested on a touchscreen MacBook Pro in a store (December 2026): the finger arrives as a mouse, and holds, picks and screenshots worked.
 - Holding on the Dock or menu bar opens this menu instead of theirs while Global mode is on.

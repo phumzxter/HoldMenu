@@ -143,13 +143,16 @@ final class Screenshotter {
     private var window: ShotWindow?
     private var thumb: NSPanel?
     private var previousApp: NSRunningApplication?
+    // Set by tools (Copy text from screen): the picked area goes to them instead of a saved screenshot.
+    private var onCapture: ((CGImage, NSRect) -> Void)?
 
     var isActive: Bool { window != nil }
 
     // Starts on the screen containing `point` (Cocoa coordinates), or the main screen.
     // `ratio` ("1:1", "9:16" ...) picks that shape up front; otherwise the last shape used.
-    func begin(at point: NSPoint? = nil, ratio: String? = nil) {
+    func begin(at point: NSPoint? = nil, ratio: String? = nil, capture handler: ((CGImage, NSRect) -> Void)? = nil) {
         guard window == nil else { return }
+        onCapture = handler
         if !CGPreflightScreenCaptureAccess() {
             writeLog("[shot] asking for Screen Recording permission (needed to capture other apps' windows)")
             CGRequestScreenCaptureAccess()
@@ -169,7 +172,7 @@ final class Screenshotter {
         } else {
             v.ratioIndex = min(UserDefaults.standard.integer(forKey: "shotRatio"), shotRatios.count - 1)
         }
-        v.onCancel = { [weak self] in self?.finish(); writeLog("[shot] cancelled") }
+        v.onCancel = { [weak self] in self?.onCapture = nil; self?.finish(); writeLog("[shot] cancelled") }
         v.onDone = { [weak self, weak w, weak v] r in
             guard let self = self, let w = w, let v = v else { return }
             self.capture(viewRect: r, screenFrame: w.frame, ratio: shotRatios[v.ratioIndex].label)
@@ -201,8 +204,13 @@ final class Screenshotter {
         let yTop = primaryH - (screenFrame.minY + r.maxY)
         let f = DateFormatter()
         f.dateFormat = "yyyy-MM-dd 'at' HH.mm.ss"
-        let url = FileManager.default.urls(for: .desktopDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("HoldMenu Screenshot \(f.string(from: Date())).png")
+        let handler = onCapture
+        onCapture = nil
+        let url = handler != nil
+            ? FileManager.default.temporaryDirectory.appendingPathComponent("holdmenu-capture-\(UUID().uuidString).png")
+            : FileManager.default.urls(for: .desktopDirectory, in: .userDomainMask)[0]
+                .appendingPathComponent("HoldMenu Screenshot \(f.string(from: Date())).png")
+        let screenRect = NSRect(x: screenFrame.minX + r.minX, y: screenFrame.minY + r.minY, width: r.width, height: r.height)
 
         // Wait for the dimmed overlay to leave the screen before capturing.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
@@ -214,6 +222,12 @@ final class Screenshotter {
                     guard proc.terminationStatus == 0, let image = NSImage(contentsOf: url) else {
                         writeLog("[shot] capture failed (status \(proc.terminationStatus)). Check Screen Recording permission.")
                         self.explainPermission()
+                        return
+                    }
+                    if let handler = handler {
+                        let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil)
+                        try? FileManager.default.removeItem(at: url)
+                        if let cg = cg { handler(cg, screenRect) }
                         return
                     }
                     NSPasteboard.general.clearContents()

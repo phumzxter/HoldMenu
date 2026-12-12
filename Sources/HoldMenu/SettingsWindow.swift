@@ -237,9 +237,25 @@ private struct BehaviourTab: View {
     @AppStorage(Prefs.Key.holdRing) private var holdRing = true
     @AppStorage(Prefs.Key.haptics) private var haptics = true
     @AppStorage(Prefs.Key.animations) private var animations = true
+    @AppStorage(Prefs.Key.triggerKey) private var triggerKey = "rightOption"
+    @AppStorage(Prefs.Key.holdForTools) private var holdForTools = true
 
     var body: some View {
         Form {
+            Section("Keyboard") {
+                Picker("Open the menu with", selection: $triggerKey) {
+                    ForEach(["rightOption", "rightCommand", "rightControl", "rightShift"], id: \.self) { k in
+                        Text(Prefs.triggerKeys[k]?.name ?? k).tag(k)
+                    }
+                    Divider()
+                    Text("Keyboard off").tag("off")
+                }
+                Text(triggerKey == "off"
+                     ? "Only a press and hold on the screen or trackpad opens the menu."
+                     : "No touchscreen needed: hold \(Prefs.triggerKeys[triggerKey]?.symbol ?? "the key") on its own, and the menu opens where the pointer is, with that app's actions. Move the mouse towards one, then let go of the key or click. Typing with the key still works as normal.")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             Section("Hold") {
                 LabeledContent("Hold time") {
                     HStack {
@@ -254,6 +270,9 @@ private struct BehaviourTab: View {
             Section("Picking") {
                 Toggle("Flick to pick without waiting", isOn: $flick)
                 Text("Hold, then slide quickly towards an action: it runs before the menu even draws.")
+                    .font(.caption).foregroundStyle(.secondary)
+                Toggle("Keep holding still for Tools", isOn: $holdForTools)
+                Text("Once the menu is open, stay still for 2 seconds and it turns into the Tools ring: colour picker, website and app stack, text from screen, AI checks.")
                     .font(.caption).foregroundStyle(.secondary)
                 Toggle("Build menus automatically for each app", isOn: $autoMenus)
                 Text("Apps without a menu of their own get one made from their menu bar.")

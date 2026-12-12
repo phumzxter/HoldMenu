@@ -195,6 +195,7 @@ struct MenusTab: View {
     @StateObject private var model = MenusModel()
     @State private var recording: UUID?
     @State private var confirmRestore = false
+    @State private var showLibrary = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -246,6 +247,10 @@ struct MenusTab: View {
                 }
                 .labelsHidden()
                 .fixedSize()
+                Button("All apps…") { showLibrary = true }
+                    .controlSize(.small)
+                    .help("Browse every app HoldMenu has a ready-made menu for")
+                    .sheet(isPresented: $showLibrary) { AppLibraryView { showLibrary = false } }
                 Spacer()
                 if model.selected != "default" {
                     Toggle(isOn: Binding(get: { model.enabled }, set: { model.setEnabled($0) })) { EmptyView() }

@@ -18,8 +18,10 @@ enum Prefs {
         static let holdRing = "showHoldRing"
         static let haptics = "haptics"
         static let animations = "animations"
+        static let holdForTools = "holdForTools"
+        static let triggerKey = "triggerKey"      // "rightOption", "rightCommand", "rightControl", "rightShift", "off"
         static let all = [accent, iconMode, iconColor, theme, glass, size, showAppIcon, holdSeconds,
-                          flick, autoMenus, holdRing, haptics, animations]
+                          flick, autoMenus, holdRing, haptics, animations, triggerKey, holdForTools]
     }
 
     static let defaultAccent = "FF4F8B"
@@ -58,6 +60,17 @@ enum Prefs {
     }
 
     static var showAppIcon: Bool { bool(Key.showAppIcon, true) }
+    static var holdForTools: Bool { bool(Key.holdForTools, true) }
+
+    // The key you hold to open the menu at the pointer, for people who'd rather not touch the screen.
+    struct TriggerKey { let keyCode: Int64; let deviceMask: UInt64; let symbol: String; let name: String }
+    static let triggerKeys: [String: TriggerKey] = [
+        "rightOption": TriggerKey(keyCode: 61, deviceMask: 0x40, symbol: "Right ⌥", name: "Right Option"),
+        "rightCommand": TriggerKey(keyCode: 54, deviceMask: 0x10, symbol: "Right ⌘", name: "Right Command"),
+        "rightControl": TriggerKey(keyCode: 62, deviceMask: 0x2000, symbol: "Right ⌃", name: "Right Control"),
+        "rightShift": TriggerKey(keyCode: 60, deviceMask: 0x4, symbol: "Right ⇧", name: "Right Shift"),
+    ]
+    static var triggerKey: TriggerKey? { triggerKeys[string(Key.triggerKey, "rightOption")] }
     static var holdRing: Bool { bool(Key.holdRing, true) }
     static var haptics: Bool { bool(Key.haptics, true) }
     // Off when the user turned animations off here or asked macOS to reduce motion.

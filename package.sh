@@ -36,6 +36,7 @@ cat > "$APP/Contents/Info.plist" <<EOF
     <key>LSMinimumSystemVersion</key><string>13.0</string>
     <key>LSUIElement</key><true/>
     <key>NSHighResolutionCapable</key><true/>
+    <key>NSAppleEventsUsageDescription</key><string>HoldMenu asks Finder which photo you selected, so it can check it for AI labels.</string>
 </dict>
 </plist>
 EOF
